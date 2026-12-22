@@ -94,7 +94,7 @@ export function rrule(t) {
 // First real occurrence: a weekday task may have been created on a weekend.
 export function firstDate(t) { let k = t.date; for (let i = 0; i < 7 && !occursOn(t, k); i++) k = addDays(k, 1); return k; }
 export function toICS(tasks, now = new Date()) {
-  const L = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Daybook//EN', 'CALSCALE:GREGORIAN'];
+  const L = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Ui//EN', 'CALSCALE:GREGORIAN'];
   const stamp = now.toISOString().replace(/[-:]|\.\d+/g, '');
   for (const t of tasks) {
     const k = firstDate(t), d = k.replace(/-/g, '');

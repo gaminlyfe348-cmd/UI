@@ -1,4 +1,4 @@
-# Daybook
+# Ui
 
 A phone Home Screen app: daily tasks and reminders, calendar, weather, time of day, compass, app shortcuts, a daily philosophy quote and a daily history fact. Plain HTML, CSS and JavaScript, with no build step, account or API key.
 

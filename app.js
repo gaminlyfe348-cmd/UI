@@ -186,8 +186,8 @@ function onHeading(e) {
 }
 async function startCompass() {
   const fail = m => { const n = $('#cnote'); if (n) n.textContent = m; };
-  if (!('DeviceOrientationEvent' in window)) return fail('This device has no compass. Open Daybook on your phone to use it.');
-  if (DeviceOrientationEvent.requestPermission) { try { if (await DeviceOrientationEvent.requestPermission() !== 'granted') return fail('Motion access was declined. Close and reopen Daybook, then try again.'); } catch { return fail('Tap Start compass to allow motion access.'); } }
+  if (!('DeviceOrientationEvent' in window)) return fail('This device has no compass. Open Ui on your phone to use it.');
+  if (DeviceOrientationEvent.requestPermission) { try { if (await DeviceOrientationEvent.requestPermission() !== 'granted') return fail('Motion access was declined. Close and reopen Ui, then try again.'); } catch { return fail('Tap Start compass to allow motion access.'); } }
   if (!listening) { listening = true; addEventListener('deviceorientationabsolute', onHeading); if (!('ondeviceorientationabsolute' in window)) addEventListener('deviceorientation', onHeading); }
   setTimeout(() => { if (!gotHeading) fail('No compass reading. This device may not have a compass sensor.'); }, 2500);
 }
@@ -205,11 +205,11 @@ function settings() {
   const row = (label, ...c) => h('div', { class: 'row' }, h('span', {}, label), h('span', { style: 'display:flex;flex:none' }, ...c)), btn = (t, fn) => h('button', { class: 'link', onclick: fn }, t), sec = (t, ...k) => h('section', { class: 'sec' }, h('div', { class: 'head' }, h('h2', {}, t)), ...k);
   const perm = 'Notification' in window ? Notification.permission : 'none', standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
   return [h('header', { class: 'title' }, h('h1', {}, 'Settings')),
-    !standalone && sec('Put Daybook on your Home Screen', h('p', { class: 'card pad' }, IOS ? 'In Safari, tap Share, then Add to Home Screen.' : 'Open your browser’s menu, then tap Add to Home screen or Install app.')),
+    !standalone && sec('Put Ui on your Home Screen', h('p', { class: 'card pad' }, IOS ? 'In Safari, tap Share, then Add to Home Screen.' : 'Open your browser’s menu, then tap Add to Home screen or Install app.')),
     sec('Weather', h('div', { class: 'card' }, row(prefs.place?.name || 'No place chosen', btn('Change', placeSheet)), row('Temperature', btn(prefs.unit === 'f' ? 'Fahrenheit' : 'Celsius', () => { prefs.unit = prefs.unit === 'f' ? 'c' : 'f'; save('prefs', prefs); redraw(); })))),
-    sec('Reminders', h('div', { class: 'card' }, row('Notifications while Daybook is open', perm === 'granted' ? 'On' : perm === 'default' ? btn('Turn on', askNotify) : h('span', { class: 'soft' }, perm === 'denied' ? 'Blocked' : 'Unavailable'))), h('p', { class: 'small soft', style: 'margin-top:8px' }, 'To be alerted when Daybook is closed, open a task and add it to your phone’s calendar.')),
+    sec('Reminders', h('div', { class: 'card' }, row('Notifications while Ui is open', perm === 'granted' ? 'On' : perm === 'default' ? btn('Turn on', askNotify) : h('span', { class: 'soft' }, perm === 'denied' ? 'Blocked' : 'Unavailable'))), h('p', { class: 'small soft', style: 'margin-top:8px' }, 'To be alerted when Ui is closed, open a task and add it to your phone’s calendar.')),
     sec('App shortcuts', h('div', { class: 'card' }, apps.map((a, i) => row(a.name, i > 0 && btn('Move up', () => { [apps[i - 1], apps[i]] = [apps[i], apps[i - 1]]; save('apps', apps); redraw(); }), btn('Edit', () => appSheet(i)))), row('', btn('Add an app', () => appSheet())))),
-    sec('Backup', h('div', { class: 'stack' }, h('p', { class: 'small soft' }, 'Your tasks are stored only on this phone. Save a copy now and then.'), h('button', { class: 'btn alt', onclick: () => share(new File([JSON.stringify({ daybook: 1, tasks, apps }, null, 1)], 'daybook-backup.json', { type: 'application/json' })) }, 'Save a backup'), h('button', { class: 'btn alt', onclick: restore }, 'Restore a backup'))),
+    sec('Backup', h('div', { class: 'stack' }, h('p', { class: 'small soft' }, 'Your tasks are stored only on this phone. Save a copy now and then.'), h('button', { class: 'btn alt', onclick: () => share(new File([JSON.stringify({ daybook: 1, tasks, apps }, null, 1)], 'ui-backup.json', { type: 'application/json' })) }, 'Save a backup'), h('button', { class: 'btn alt', onclick: restore }, 'Restore a backup'))),
     h('p', { class: 'sec small soft' }, 'Weather by Open-Meteo, US alerts by the National Weather Service, history and news from Wikipedia.')];
 }
 async function askNotify() { const p = await Notification.requestPermission(); toast(p === 'granted' ? 'Notifications are on' : 'Notifications are off'); redraw(); }
@@ -225,7 +225,7 @@ function restore() {
       tasks = [...tasks.filter(t => !ids.has(t.id)), ...inc]; save('tasks', tasks);
       if (Array.isArray(j.apps)) { apps = j.apps.filter(a => a?.name && C.safeUrl(a.url)).map(a => ({ name: String(a.name), url: a.url, icon: ICONS[a.icon] ? a.icon : undefined })); save('apps', apps); }
       redraw(); toast(`Restored ${inc.length} task${inc.length === 1 ? '' : 's'}`);
-    } catch { toast('That file isn’t a Daybook backup.'); }
+    } catch { toast('That file isn’t a Ui backup.'); }
   };
   i.click();
 }
@@ -249,7 +249,7 @@ function taskSheet(t, date = C.keyOf(new Date())) {
     h('div', { class: 'two' }, field('Date', 'date', { type: 'date', required: true, value: t?.date || date }), field('Time (optional)', 'time', { type: 'time', value: t?.time || '' })),
     h('div', { class: 'two' }, pick('Repeat', 'repeat', REPEATS, t?.repeat || 'none'), pick('Remind me', 'lead', LEADS, t?.lead || '0')),
     h('label', {}, 'Notes', notes), h('button', { class: 'btn' }, 'Save task'),
-    h('button', { class: 'btn alt', type: 'button', onclick: () => { const n = store(); if (n) { sheet.close(); share(new File([C.toICS([n])], 'daybook-task.ics', { type: 'text/calendar' })); } } }, 'Save and add to phone calendar'),
+    h('button', { class: 'btn alt', type: 'button', onclick: () => { const n = store(); if (n) { sheet.close(); share(new File([C.toICS([n])], 'ui-task.ics', { type: 'text/calendar' })); } } }, 'Save and add to phone calendar'),
     h('button', { class: 'btn alt', type: 'button', onclick: () => { const n = store(); if (n) { sheet.close(); window.open(C.googleCalUrl(n), '_blank', 'noopener'); } } }, 'Save and add to Google Calendar'),
     t && h('button', { class: 'btn del', type: 'button', onclick: () => { if (confirm(`Delete “${t.title}”${t.repeat !== 'none' ? ' and all its repeats' : ''}?`)) { tasks = tasks.filter(x => x !== t); save('tasks', tasks); sheet.close(); redraw(); toast('Task deleted'); } } }, 'Delete task'));
   open(t ? 'Edit task' : 'New task', form);
