@@ -7,7 +7,7 @@ const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform 
 const load = (k, d) => { try { return JSON.parse(localStorage.getItem('daybook.' + k)) ?? d; } catch { return d; } };
 const save = (k, v) => { try { localStorage.setItem('daybook.' + k, JSON.stringify(v)); return true; } catch { toast('Couldn’t save: this browser’s storage is full or turned off.'); return false; } };
 let tasks = load('tasks', []);
-let apps = load('apps', PRESETS.slice(0, 4).map((p, i) => i === 0 && IOS ? { ...p, url: 'message://' } : p));
+let apps = load('apps', IOS ? [{ ...PRESETS[0], url: 'message://' }, ...PRESETS.slice(1, 4), PRESETS.find(p => p.name === 'Apple Weather')] : PRESETS.slice(0, 4));
 let prefs = { unit: 'c', place: { name: 'London', lat: 51.51, lon: -.13 }, ...load('prefs', {}) };
 let weather = load('weather', null), daily = load('daily', {}), uk = load('uk', null);
 let tab = 'today', sel = C.keyOf(new Date()), month = sel.slice(0, 7), shift = { q: 0, h: 0 }, weatherError = '';
@@ -115,7 +115,7 @@ function sky() {
     h('div', { class: 'top' },
       h('div', {}, h('p', { class: 'date' }, hello), h('p', {}, fmtDay(C.keyOf(now))), prefs.place && h('button', { class: 'place', 'aria-label': `Weather for ${prefs.place.name}. Change place`, onclick: placeSheet }, icon('pin'), prefs.place.name),
         h('h1', { class: 'clock num' }, parts.filter(p => p.type !== 'dayPeriod').map(p => p.value).join('').trim(), ap && h('small', {}, ap))),
-      weather && h('div', { class: 'now' }, h('b', { class: 'num' }, deg(weather.current.temperature_2m)), h('span', {}, C.weatherOf(weather.current.weather_code)[0]), h('span', {}, 'Feels ' + deg(weather.current.apparent_temperature)))));
+      weather && h(IOS ? 'a' : 'div', { class: 'now', href: IOS ? 'weather://' : null, 'aria-label': IOS ? `${deg(weather.current.temperature_2m)}, ${C.weatherOf(weather.current.weather_code)[0]}. Open Apple Weather` : null }, h('b', { class: 'num' }, deg(weather.current.temperature_2m)), h('span', {}, C.weatherOf(weather.current.weather_code)[0]), h('span', {}, 'Feels ' + deg(weather.current.apparent_temperature)))));
   // The sun's path over 24 hours; the horizontal line is the horizon.
   const off = weather && sun.real ? weather.utc_offset_seconds * 1000 : -now.getTimezoneOffset() * 6e4, hrs = ms => ((ms + off) % 864e5) / 36e5;
   const rise = hrs(sun.r), set = hrs(sun.s), y = x => 50 - C.sunHeight(x, rise, set) * 30, t = hrs(+now);

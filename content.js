@@ -54,7 +54,7 @@ export const FACTS = [
 
 export const PRESETS = [
   ['Email', 'mailto:', 'mail'], ['Messages', 'sms:', 'chat'], ['Phone', 'tel:', 'phone'], ['Maps', 'https://maps.google.com', 'pin'],
-  ['Gmail', 'https://mail.google.com', 'mail'], ['Outlook', 'https://outlook.live.com/mail', 'mail'], ['Apple Mail', 'message://', 'mail'],
+  ['Gmail', 'https://mail.google.com', 'mail'], ['Outlook', 'https://outlook.live.com/mail', 'mail'], ['Apple Mail', 'message://', 'mail'], ['Apple Weather', 'weather://', 'part'],
   ['WhatsApp', 'https://wa.me/', 'chat'], ['Messenger', 'https://www.messenger.com', 'chat'], ['Google Calendar', 'https://calendar.google.com', 'cal'],
   ['YouTube', 'https://www.youtube.com', 'play'], ['Spotify', 'https://open.spotify.com', 'play'], ['GitHub', 'https://github.com', 'link'],
 ].map(([name, url, icon]) => ({ name, url, icon }));

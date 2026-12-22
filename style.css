@@ -22,7 +22,7 @@ main{max-width:620px;margin:auto;padding-bottom:calc(92px + env(safe-area-inset-
 .sky .date{font-size:16px;font-weight:550}
 .clock{font-size:clamp(60px,20vw,92px);line-height:1;font-weight:var(--clock,300);letter-spacing:-.045em;margin-top:4px}
 .clock small{font-size:.26em;letter-spacing:0;font-weight:500;margin-left:.3em}
-.now{text-align:right;flex:none;max-width:45%}.now b{display:block;font-size:34px;line-height:1.05;font-weight:400;letter-spacing:-.02em}
+.now{color:inherit;text-decoration:none;text-align:right;flex:none;max-width:45%}.now b{display:block;font-size:34px;line-height:1.05;font-weight:400;letter-spacing:-.02em}
 .now span{font-size:14px;display:block}
 .arc{display:block;width:calc(100% + 40px);margin:10px -20px 0;height:92px}
 .sunline{display:flex;justify-content:space-between;font-size:14px;margin-top:6px}
