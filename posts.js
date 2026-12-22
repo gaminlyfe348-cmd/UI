@@ -342,6 +342,8 @@ export const POSTS = L.map((line, d) => {
     return { id: `d${d + 1}-${j + 1}`, kind, label, film: cap(fromLong ? film.slice(5) : film), fromLong };
   })];
 });
+// The full scripts are on the owner's private Claude page, one tab a day. Links only: this site is public.
+export const SCRIPTS = '11cfd36d-4e8a 969a820f-0cf7 34f9e447-aac4 81cec2fb-8b11 c88e723a-115d 5dfc6a77-a4c5 c88a72d2-38d2 6dd81dd3-a9f6 0854795f-fa04 a51dc7c5-6489 5d602043-8818 90b8f2c0-5c37 645a1f77-fb63 32e9b5bf-a334 5cf4d69d-c9fe 236073c1-dd7f aef592df-00dc 6e615f47-0ae5 df3afde8-ab9a 796b53d6-be35 09c49c6b-52f2 88580b4c-7ea2 8afb3803-ec5a 0126f380-2eaa 202e77e7-c981 eb5a604f-3a2b 4f26424e-7b69 be22b1aa-68c8 693aff0a-19c2 ae9e029f-1cfd'.split(' ').map(t => 'https://claude.ai/artifact/Bd6hpYbf6oXckR95k6tq8i#' + t);
 export const plainLabel = s => s.replace(/\*/g, '');
 export const postTitle = p => p.kind === 'L' ? p.label : `${plainLabel(p.label)} | GTA 6 ${KINDS[p.kind][1]}`;
 export const postCopy = p => `${postTitle(p)}\n#GTA6 ${p.kind === 'L' ? '' : '#Shorts '}#GTA6${KINDS[p.kind][3]}`;

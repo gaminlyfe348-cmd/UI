@@ -26,6 +26,7 @@ test('links, heading, sun, daily pick', () => {
 });
 test('posting plan', async () => {
   const P = await import('./posts.js'), all = P.POSTS.flat();
+  assert.equal(new Set(P.SCRIPTS).size, 30); assert(P.SCRIPTS.every(u => /^https:\/\/claude\.ai\/artifact\/\w+#[0-9a-f]{8}-[0-9a-f]{4}$/.test(u)));
   assert.equal(P.POSTS.length, 30); assert(P.POSTS.every(d => d.length === 11 && d[0].kind === 'L' && d.slice(1).every(p => p.kind !== 'L')));
   assert.equal(new Set(all.map(p => p.id)).size, 330); assert.equal(new Set(all.map(p => P.plainLabel(p.label).toLowerCase())).size, 330);
   assert(all.every(p => p.label && p.film && P.postTitle(p).length <= 60 && !P.postTitle(p).includes('*')));

@@ -224,7 +224,8 @@ function postsTab() {
   const list = P.POSTS[postDay].map(postOf), n = a => a.filter(p => p.done).length, all = P.POSTS.flat().map(postOf), key = C.addDays(posts.start, postDay);
   const move = d => { postDay += d; redraw(); scrollTo(0, 0); };
   return [h('header', { class: 'title' }, h('h1', {}, `Day ${postDay + 1} of ${P.POSTS.length}`), h('div', { style: 'display:flex' }, h('button', { class: 'sq', 'aria-label': 'Previous day', disabled: postDay === 0, onclick: () => move(-1) }, icon('left')), h('button', { class: 'sq', 'aria-label': 'Next day', disabled: postDay === P.POSTS.length - 1, onclick: () => move(1) }, icon('right')))),
-    h('div', { class: 'postsum' }, h('p', { class: 'soft' }, `${fmtDay(key)}. ${n(list)} of ${list.length} posted, ${n(all)} of ${all.length} overall.`), h('progress', { max: list.length, value: String(n(list)), 'aria-label': 'Posted this day' })),
+    h('div', { class: 'postsum' }, h('p', { class: 'soft' }, `${fmtDay(key)}. ${n(list)} of ${list.length} posted, ${n(all)} of ${all.length} overall.`), h('progress', { max: list.length, value: String(n(list)), 'aria-label': 'Posted this day' }),
+      h('a', { class: 'btn alt', href: P.SCRIPTS[postDay], target: '_blank', rel: 'noopener noreferrer' }, `Open the Day ${postDay + 1} scripts`)),
     h('section', { class: 'sec' }, h('div', { class: 'head' }, h('h2', {}, 'Long video')), h('div', { class: 'card' }, postRow(list[0]))),
     h('section', { class: 'sec' }, h('div', { class: 'head' }, h('h2', {}, '10 Shorts')), h('div', { class: 'card' }, list.slice(1).map(postRow))),
     h('section', { class: 'sec' }, h('div', { class: 'head' }, h('h2', {}, 'Before you upload'), h('button', { class: 'link', onclick: startSheet }, 'Start date')), h('ul', { class: 'card rules' }, P.POST_RULES.map(r => h('li', {}, r))))];
