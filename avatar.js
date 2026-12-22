@@ -1,4 +1,4 @@
-// The 3D helper: a small original character built from simple shapes, posed in code.
+// The 3D helper: a small original cat built from simple shapes, posed in code.
 import * as T from './vendor/three.js';
 
 export const MOVES = { wave: 2.2, dance: 8, jump: 1.8, spin: 1.8, cheer: 2.6, think: 3, sleep: 6 };
@@ -27,41 +27,50 @@ export function createAvatar(canvas, opts = {}) {
   const R = new T.WebGLRenderer({ canvas, alpha: true, antialias: true, powerPreference: 'low-power' });
   R.setPixelRatio(min(devicePixelRatio || 1, 2)); R.setSize(260, 300, false);
   const scene = new T.Scene(), cam = new T.PerspectiveCamera(30, 260 / 300, .1, 50); cam.position.set(0, .75, 10.6); cam.lookAt(0, .3, 0);
-  scene.add(new T.HemisphereLight(0xffffff, 0x8a94a6, 2.1));
-  const key = new T.DirectionalLight(0xfff4e0, 2.6); key.position.set(3, 5, 6); const rim = new T.DirectionalLight(0xcfe2ff, 1.6); rim.position.set(-4, 3, -4); scene.add(key, rim);
+  scene.add(new T.HemisphereLight(0xffffff, 0x999999, 2.3));
+  const key = new T.DirectionalLight(0xffffff, 2.6); key.position.set(3, 5, 6); const rim = new T.DirectionalLight(0xffffff, 7); rim.position.set(-4, 4, -3); const rim2 = new T.DirectionalLight(0xffffff, 7); rim2.position.set(4, 2, -4); scene.add(key, rim, rim2);
 
   const std = (c, rough = .5) => new T.MeshStandardMaterial({ color: c, roughness: rough });
-  const skin = std('#1c5f96', .42), limb = std('#164a75', .5), pale = std('#ffffff', .6), dark = std('#10161d', .18), pink = std('#ff8f86', .8), sunMat = std('#f4b740', .5), wear = std('#e04f4f', .55);
-  sunMat.emissive = new T.Color('#f4b740'); sunMat.emissiveIntensity = .45;
+  // Strictly black and white
+  const skin = std('#17181a', .38), limb = std('#17181a', .42), stripe = std('#4a4a4a', .6), pale = std('#ffffff', .6), dark = std('#050505', .18), iris = std('#ffffff', .25), shine = std('#ffffff', .4), sunMat = std('#ffffff', .5), wear = std('#ffffff', .55);
   const mesh = (g, m, x = 0, y = 0, z = 0, sx = 1, sy = 1, sz = 1) => { const o = new T.Mesh(g, m); o.position.set(x, y, z); o.scale.set(sx, sy, sz); return o; };
   const ball = new T.SphereGeometry(1, 40, 28), who = new T.Group(), body = new T.Group(); scene.add(who); who.add(body);
 
-  body.add(mesh(ball, skin, 0, .1, 0, 1.12, 1.2, 1), mesh(ball, pale, 0, -.42, .5, .66, .58, .52));
-  const eyes = [-1, 1].map(s => { const g = new T.Group(); g.position.set(s * .36, .42, .9); g.rotation.y = s * .32; g.add(mesh(ball, dark, 0, 0, 0, .155, .215, .09), mesh(ball, pale, .045, .08, .075, .05, .06, .03)); body.add(g); return g; });
-  body.add(...[-1, 1].map(s => mesh(ball, pink, s * .66, .14, .76, .13, .085, .06)));
-  const smile = mesh(new T.TorusGeometry(.17, .035, 10, 24, PI), dark, 0, .2, .985); smile.rotation.z = PI; smile.rotation.x = -.1;
-  const laugh = mesh(ball, dark, 0, .11, .96, .17, .14, .07); body.add(smile, laugh);
+  // Body, then a large head that tilts a little on its own
+  body.add(mesh(ball, skin, 0, -.62, 0, .7, .72, .6), mesh(ball, pale, 0, -.62, .22, .46, .54, .43));
+  const head = new T.Group(); head.position.y = .42; body.add(head);
+  head.add(mesh(ball, skin, 0, 0, 0, 1.1, .92, .92));
+  const ears = [-1, 1].map(s => { const g = new T.Group(); g.position.set(s * .66, .62, -.02); g.rotation.set(-.08, s * .25, -s * .38); g.add(mesh(new T.ConeGeometry(.36, .72, 32), skin, 0, .2, 0, 1, 1, .55), mesh(new T.ConeGeometry(.23, .5, 28), pale, 0, .17, .11, 1, 1, .45)); head.add(g); return g; });
+  // Faint grey stripes on the forehead
+  for (const [x, l, a] of [[0, .3, 0], [-.2, .23, .22], [.2, .23, -.22]]) { const m = mesh(new T.CapsuleGeometry(.04, l, 4, 10), stripe, x, .68, .59); m.rotation.set(-.86, 0, a); head.add(m); }
+  const eyes = [-1, 1].map(s => { const g = new T.Group(); g.position.set(s * .4, .08, .8); g.rotation.y = s * .36; g.add(mesh(ball, iris, 0, 0, 0, .2, .235, .1), mesh(ball, dark, 0, 0, .065, .1, .185, .055), mesh(ball, shine, .06, .09, .1, .05, .06, .03)); head.add(g); return g; });
+  // Muzzle, nose, whiskers and mouth
+  head.add(mesh(ball, pale, -.15, -.29, .82, .21, .165, .14), mesh(ball, pale, .15, -.29, .82, .21, .165, .14), mesh(ball, dark, 0, -.18, .95, .085, .06, .05));
+  for (const s of [-1, 1]) for (const k of [-1, 0, 1]) { const w = mesh(new T.CylinderGeometry(.011, .007, .62, 6), shine, s * .68, -.27 + k * .075, .8); w.rotation.set(0, s * .45, PI / 2 + s * k * .16); head.add(w); }
+  const smile = new T.Group(); for (const s of [-1, 1]) { const m = mesh(new T.TorusGeometry(.075, .02, 8, 18, PI), dark, s * .075, -.3, .97); m.rotation.z = PI; smile.add(m); }
+  const laugh = mesh(ball, dark, 0, -.38, .93, .1, .1, .06); head.add(smile, laugh);
+  // Tail: a chain of short pieces, so it can curl and swish
+  const tail = []; { let at = body; for (let n = 0; n < 9; n++) { const g = new T.Group(); g.position.set(n ? 0 : .3, n ? .19 : -1, n ? 0 : -.48); g.add(mesh(ball, n > 6 ? pale : skin, 0, .09, 0, .125, .16, .125)); at.add(g); tail.push(g); at = g; } }
   const pivot = (geo, m, x, y, end, em) => { const g = new T.Group(); g.position.set(x, y, 0); const l = mesh(geo, m, 0, -end * .5, 0); g.add(l, mesh(ball, em, 0, -end, .02, .2, .19, .2)); return g; };
-  const armGeo = new T.CapsuleGeometry(.14, .46, 6, 14), legGeo = new T.CapsuleGeometry(.17, .3, 6, 14);
-  const arms = [-1, 1].map(s => { const g = pivot(armGeo, limb, s * 1.02, .06, .66, skin); body.add(g); return g; });
-  const legs = [-1, 1].map(s => { const g = new T.Group(); g.position.set(s * .42, -.92, 0); g.add(mesh(legGeo, limb, 0, -.2, 0), mesh(ball, skin, 0, -.48, .1, .25, .16, .34)); who.add(g); return g; });
+  const armGeo = new T.CapsuleGeometry(.125, .4, 6, 14), legGeo = new T.CapsuleGeometry(.17, .3, 6, 14);
+  const arms = [-1, 1].map(s => { const g = pivot(armGeo, limb, s * .56, -.36, .56, pale); body.add(g); return g; });
+  const legs = [-1, 1].map(s => { const g = new T.Group(); g.position.set(s * .33, -1, 0); g.add(mesh(legGeo, limb, 0, -.18, 0), mesh(ball, pale, 0, -.42, .1, .22, .15, .31)); who.add(g); return g; });
 
   // Things it can wear
   const W = { sun: new T.Group(), bow: new T.Group(), cap: new T.Group(), glasses: new T.Group(), none: new T.Group() };
-  W.sun.position.y = 1.86; W.sun.add(mesh(ball, sunMat, 0, 0, 0, .25, .25, .25));
+  W.sun.position.y = 1.9; W.sun.add(mesh(ball, sunMat, 0, 0, 0, .25, .25, .25));
   const rays = new T.Group(); for (let i = 0; i < 8; i++) { const a = i / 8 * PI * 2, c = mesh(new T.ConeGeometry(.055, .15, 10), sunMat, cos(a) * .4, sin(a) * .4, 0); c.rotation.z = a - PI / 2; rays.add(c); } W.sun.add(rays);
-  W.bow.position.set(0, -.36, 1); for (const s of [-1, 1]) { const c = mesh(new T.ConeGeometry(.2, .36, 20), wear, s * .2, 0, .02); c.rotation.z = s * PI / 2; W.bow.add(c); } W.bow.add(mesh(ball, wear, 0, 0, .06, .1, .11, .1));
-  W.cap.position.set(0, .82, 0); W.cap.rotation.x = -.12; W.cap.add(mesh(new T.SphereGeometry(.93, 36, 18, 0, PI * 2, 0, PI / 2), wear, 0, 0, 0, 1, .72, .95), mesh(new T.CylinderGeometry(.62, .62, .07, 36), wear, 0, .03, .72), mesh(ball, pale, 0, .67, 0, .09, .07, .09));
-  W.glasses.position.set(0, .42, 1.02); for (const s of [-1, 1]) W.glasses.add(mesh(new T.TorusGeometry(.27, .035, 12, 36), dark, s * .36, 0, 0)); W.glasses.add(mesh(new T.CylinderGeometry(.03, .03, .2, 10), dark, 0, .03, .02)); W.glasses.children[2].rotation.z = PI / 2;
+  W.bow.position.set(0, -.36, .66); for (const s of [-1, 1]) { const c = mesh(new T.ConeGeometry(.2, .36, 20), wear, s * .2, 0, .02); c.rotation.z = s * PI / 2; W.bow.add(c); } W.bow.add(mesh(ball, dark, 0, 0, .06, .1, .11, .1));
+  W.cap.position.set(0, 1.1, .06); W.cap.rotation.x = -.1; W.cap.scale.setScalar(.6); W.cap.add(mesh(new T.SphereGeometry(.93, 36, 18, 0, PI * 2, 0, PI / 2), wear, 0, 0, 0, 1, .72, .95), mesh(new T.CylinderGeometry(.62, .62, .07, 36), wear, 0, .03, .72), mesh(ball, dark, 0, .67, 0, .09, .07, .09));
+  W.glasses.position.set(0, .5, 1); for (const s of [-1, 1]) W.glasses.add(mesh(new T.TorusGeometry(.3, .035, 12, 36), pale, s * .39, 0, 0)); W.glasses.add(mesh(new T.CylinderGeometry(.03, .03, .2, 10), pale, 0, .03, .02)); W.glasses.children[2].rotation.z = PI / 2;
   body.add(...Object.values(W));
   const shade = mesh(new T.CircleGeometry(1, 40), new T.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: .16 }), 0, -1.6, 0, 1, .7, 1); shade.rotation.x = -PI / 2; scene.add(shade);
 
   const calm = matchMedia('(prefers-reduced-motion: reduce)'), cur = { ...REST };
-  let move = 'idle', began = 0, last = 0, raf = 0, wearing = 'sun', night = false, dead = false;
+  let move = 'idle', began = 0, last = 0, raf = 0, wearing = 'none', dead = false;
   function set(o) {
-    if (o.color) { skin.color.set(o.color); limb.color.set(o.color).multiplyScalar(.72); }
     if (o.wear) wearing = W[o.wear] ? o.wear : 'none';
-    if ('night' in o) { night = o.night; const c = night ? '#dfe8f5' : '#f4b740'; sunMat.color.set(c); sunMat.emissive.set(c); rays.visible = !night; }
+    if ('night' in o) rays.visible = !o.night; // sun by day, moon by night
     for (const k in W) W[k].visible = k === wearing; draw(performance.now());
   }
   function draw(ms) {
@@ -72,14 +81,19 @@ export function createAvatar(canvas, opts = {}) {
     const blink = move === 'idle' && !calm.matches && t % 4.2 < .13 ? .08 : 1;
     who.position.set(cur.x, cur.y, 0); who.rotation.set(cur.rx, cur.ry, cur.rz); body.scale.set(1 / Math.sqrt(cur.sq), cur.sq, 1 / Math.sqrt(cur.sq));
     arms[0].rotation.set(-cur.lf, 0, -cur.la); arms[1].rotation.set(-cur.rf, 0, cur.ra); legs[0].rotation.x = -cur.ll; legs[1].rotation.x = -cur.rl;
+    const lively = move === 'sleep' ? .35 : move === 'idle' || move === 'think' ? 1 : 2.4, tt = calm.matches ? 0 : t;
+    tail.forEach((g, n) => { g.rotation.z = (n ? -.1 : -1) + sin(tt * 1.7 * lively - n * .55) * .1; });
+    ears.forEach((g, n) => { g.rotation.z = (n ? -.38 : .38) + (tt % 5.3 < .22 && tt % 2 < 1 === !!n ? sin(tt * 40) * .1 : 0); }); head.rotation.z = -cur.rz * .45 + (move === 'idle' ? sin(tt * .8) * .05 : 0);
+    // Raised paws come forward and out, so the big head doesn't hide them
+    [cur.la, cur.ra].forEach((v, n) => { const up = max(0, min(1, (v - .8) / 1.4)); arms[n].position.set((n ? 1 : -1) * (.56 + up * .3), -.36 + up * .12, up * .8); });
     for (const e of eyes) e.scale.y = max(.06, cur.eye * blink); laugh.visible = cur.open > .5; smile.visible = !laugh.visible;
-    if (!calm.matches) { rays.rotation.z = t * .5; W.sun.position.y = 1.86 + sin(t * 2.2) * .05; }
+    if (!calm.matches) { rays.rotation.z = t * .5; W.sun.position.y = 1.9 + sin(t * 2.2) * .05; }
     const s = 1 - cur.y * .35; shade.scale.set(s, s * .7, 1); shade.position.x = cur.x; R.render(scene, cam);
   }
   function loop(ms) { raf = 0; if (dead || document.hidden || !canvas.isConnected || canvas.closest('[hidden]')) return; if (move !== 'idle' || ms / 1000 - last > .03) draw(ms); if (!calm.matches || move !== 'idle') raf = requestAnimationFrame(loop); }
   const run = () => { if (!raf && !dead) { last = performance.now() / 1000; raf = requestAnimationFrame(loop); } };
   document.addEventListener('visibilitychange', run);
   canvas.addEventListener('webglcontextlost', () => { dead = true; opts.onlost?.(); });
-  set({ color: '#1c5f96', wear: 'sun', ...opts }); run();
+  set({ wear: 'none', ...opts }); run();
   return { set, run, play(m) { if (!MOVES[m]) return 0; move = m; began = performance.now() / 1000; cur.ry %= PI * 2; run(); return MOVES[m] * 1000; }, get move() { return move; } };
 }

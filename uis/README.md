@@ -5,7 +5,7 @@
 | Folder | What it is | Preview |
 | --- | --- | --- |
 | `1-original` | First version: sky header that follows the time of day, blue accent, light and dark modes | https://gaminlyfe348-cmd.github.io/UI/uis/1-original/ |
-| `2-my-design` | Dark, warm background, blue accent, phone font, tight corners, 3D helper | The live app |
+| `2-my-design` | Dark, warm background, blue accent, phone font, tight corners, black and white 3D cat | The live app |
 
 Previews share saved tasks with the main app, because they are on the same site. Add the main app to the Home Screen, not a preview.
 

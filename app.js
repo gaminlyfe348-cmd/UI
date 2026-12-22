@@ -286,7 +286,7 @@ function placeSheet() {
 /* ---------- the 3D helper ---------- */
 let buddy = null, stageT;
 const isNight = () => { const n = new Date(), u = sunTimes(n); return C.phaseOf(n, u.r, u.s) === 'night'; };
-const talk = h('section', { id: 'talk', hidden: true, 'aria-label': 'Helper' }), bub = h('button', { id: 'buddy', 'aria-label': 'Open your helper', 'aria-expanded': 'false', onclick: () => { if (talk.hidden) { openTalk(); act('wave'); } else closeTalk(); } }, h('canvas', { width: 260, height: 300 }));
+const talk = h('section', { id: 'talk', hidden: true, 'aria-label': 'Helper' }), bub = h('button', { id: 'buddy', 'aria-label': 'Open your cat helper', 'aria-expanded': 'false', onclick: () => { if (talk.hidden) { openTalk(); act('wave'); } else closeTalk(); } }, h('canvas', { width: 260, height: 300 }));
 const say = m => { const p = talk.querySelector('.say'); if (p) p.textContent = m; };
 function closeTalk() { talk.hidden = true; bub.setAttribute('aria-expanded', 'false'); }
 function openTalk() {
@@ -297,7 +297,7 @@ function openTalk() {
   const plan = () => { const now = C.tasksOn(tasks, key).map(t => `- ${t.time ? fmtTime(t.time) + ' ' : ''}${t.title}${C.isDone(t, key) ? ' (done)' : ''}`).join('\n') || '- Nothing yet'; act('think'); ask(`Help me plan my day in a short, realistic schedule. Today is ${fmtDay(key)}. My tasks:\n${now}${weather ? `\nWeather: ${C.weatherOf(weather.current.weather_code)[0]}, ${deg(weather.current.temperature_2m)}${prefs.unit.toUpperCase()}.` : ''}`); };
   const chip = (t, fn) => h('button', { class: 'chip', type: 'button', onclick: fn }, t), form = h('form', { class: 'ask', onsubmit: e => {
     e.preventDefault(); const i = form.elements.q, q = i.value.trim(); if (!q) return; i.value = ''; const c = C.parseCommand(q);
-    if (c?.move) { act(c.move); say(c.move === 'sleep' ? 'Goodnight…' : 'Here goes!'); }
+    if (c?.move) { act(c.move); say(c.move === 'sleep' ? 'Goodnight…' : 'Meow! Here goes.'); }
     else if (c?.tab) { closeTalk(); go(c.tab); }
     else if (c?.task) { tasks.push({ id: newId(), lead: '0', notes: '', done: [], ...c.task }); save('tasks', tasks); redraw(); act('cheer'); say(`Added “${c.task.title}” for ${c.task.date === key ? 'today' : fmtDay(c.task.date)}${c.task.time ? ' at ' + fmtTime(c.task.time) : ''}${c.task.repeat === 'daily' ? ', every day' : ''}.`); }
     else { act('think'); ask(q); say('I’ve opened Claude with your question.'); }
@@ -313,7 +313,7 @@ function act(m) {
 }
 function praise() { const k = C.keyOf(new Date()); act(C.tasksOn(tasks, k).every(t => C.isDone(t, k)) ? 'dance' : 'cheer'); }
 function placeBuddy() { bub.hidden = !look.buddy || (tab !== 'today' && tab !== 'calendar'); bub.classList.toggle('up', tab === 'calendar'); document.body.classList.toggle('has-buddy', !bub.hidden); closeTalk(); buddy?.run(); }
-function dressBuddy() { buddy?.set({ color: look.buddyColor || getComputedStyle(document.documentElement).getPropertyValue('--accent').trim(), wear: look.buddyWear, night: isNight() }); if (bub.hidden === !!look.buddy) placeBuddy(); }
+function dressBuddy() { buddy?.set({ wear: look.buddyWear, night: isNight() }); if (bub.hidden === !!look.buddy) placeBuddy(); }
 async function startBuddy() {
   document.body.append(talk, bub); placeBuddy(); const plain = () => { buddy = null; bub.classList.remove('stage'); bub.classList.add('plain'); bub.replaceChildren(icon('chat')); };
   try { const { createAvatar } = await import('./avatar.js'); buddy = createAvatar(bub.firstChild, { onlost: plain }); dressBuddy(); if (!bub.hidden) buddy.play('wave'); } catch { plain(); }
