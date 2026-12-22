@@ -3,6 +3,7 @@ import { reply } from './brain.js';
 import { LOOK, applyLook } from './look.js';
 import { QUOTES, FACTS, PRESETS } from './content.js';
 import * as P from './posts.js';
+import * as H from './hearts.js';
 
 /* ---------- storage ---------- */
 const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
@@ -13,6 +14,7 @@ let apps = load('apps', IOS ? [{ ...PRESETS[0], url: 'message://' }, ...PRESETS.
 let prefs = { unit: 'c', place: { name: 'London', lat: 51.51, lon: -.13 }, ...load('prefs', {}) };
 let weather = load('weather', null), daily = load('daily', {}), uk = load('uk', null);
 let posts = P.cleanPosts(load('posts', null)), postDay = Math.max(0, P.planDay(posts.start, C.keyOf(new Date())));
+let hearts = H.cleanHearts(load('hearts', null));
 let tab = 'today', sel = C.keyOf(new Date()), month = sel.slice(0, 7), shift = { q: 0, h: 0 }, weatherError = '';
 
 let look = applyLook(LOOK);
@@ -43,6 +45,7 @@ const ICONS = {
   play: '<circle cx="12" cy="12" r="9"/><path d="M10 8.500l5.500 3.500-5.500 3.500z"/>', link: '<path d="M10 14a4 4 0 0 0 6 .4l3-3a4 4 0 0 0-5.700-5.700L12 7M14 10a4 4 0 0 0-6-.4l-3 3a4 4 0 0 0 5.700 5.700L12 17"/>',
   home: '<path d="M4 11l8-7 8 7v9h-5.500v-6h-5v6H4z"/>', cal: '<rect x="3.500" y="5" width="17" height="15.500" rx="2.500"/><path d="M3.500 10h17M8 2.800V6M16 2.800V6"/>',
   compass: '<circle cx="12" cy="12" r="9"/><path d="M15.500 8.500l-2 5-5 2 2-5z"/>', gear: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',
+  fish: '<path d="M2.500 12c3-5 9.500-6.500 14-1.800L21.500 6.500v11l-5-3.700C12 18.500 5.500 17 2.500 12z"/>', heart: '<path d="M12 20.3C5.500 15.700 3 12.300 3 8.900A4.700 4.700 0 0 1 7.700 4.200c1.800 0 3.400 1 4.300 2.500.9-1.500 2.500-2.500 4.300-2.500A4.700 4.700 0 0 1 21 8.900c0 3.400-2.500 6.800-9 11.400z"/>',
   film: '<rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M10 9l5 3-5 3z"/>',
   plus: '<path d="M12 5v14M5 12h14"/>', check: '<path d="M5 12.500l4.500 4.500L19 7.500"/>', left: '<path d="M14.500 5l-7 7 7 7"/>', right: '<path d="M9.500 5l7 7-7 7"/>',
 };
@@ -253,9 +256,9 @@ function settings() {
     !standalone && sec('Put Ui on your Home Screen', h('p', { class: 'card pad' }, IOS ? 'In Safari, tap Share, then Add to Home Screen.' : 'Open your browser’s menu, then tap Add to Home screen or Install app.')),
     sec('Weather', h('div', { class: 'card' }, row(prefs.place?.name || 'No place chosen', btn('Change', placeSheet)), row('Temperature', btn(prefs.unit === 'f' ? 'Fahrenheit' : 'Celsius', () => { prefs.unit = prefs.unit === 'f' ? 'c' : 'f'; save('prefs', prefs); redraw(); })))),
     sec('Reminders', h('div', { class: 'card' }, row('Notifications while Ui is open', perm === 'granted' ? 'On' : perm === 'default' ? btn('Turn on', askNotify) : h('span', { class: 'soft' }, perm === 'denied' ? 'Blocked' : 'Unavailable'))), h('p', { class: 'small soft', style: 'margin-top:8px' }, 'To be alerted when Ui is closed, open a task and add it to your phone’s calendar.')),
-    look.buddy && sec('Cattings', h('div', { class: 'card' }, row('Walk around by himself', btn(wanders() ? 'On' : 'Off', () => { prefs.wander = !wanders(); save('prefs', prefs); dressBuddy(); redraw(); })), prefs.wander === undefined && lessMotion.matches && h('p', { class: 'pad small soft' }, 'Off because your phone has Reduce Motion on. Turn it on here to let him walk anyway.'))),
+    look.buddy && sec('Cattings', h('div', { class: 'card' }, row('Hearts', heartRow()), row('Walk around by himself', btn(wanders() ? 'On' : 'Off', () => { prefs.wander = !wanders(); save('prefs', prefs); dressBuddy(); redraw(); })), prefs.wander === undefined && lessMotion.matches && h('p', { class: 'pad small soft' }, 'Off because your phone has Reduce Motion on. Turn it on here to let him walk anyway.'))),
     sec('App shortcuts', h('div', { class: 'card' }, apps.map((a, i) => row(a.name, i > 0 && btn('Move up', () => { [apps[i - 1], apps[i]] = [apps[i], apps[i - 1]]; save('apps', apps); redraw(); }), btn('Edit', () => appSheet(i)))), row('', btn('Add an app', () => appSheet())))),
-    sec('Backup', h('div', { class: 'stack' }, h('p', { class: 'small soft' }, 'Your tasks are stored only on this phone. Save a copy now and then.'), h('button', { class: 'btn alt', onclick: () => share(new File([JSON.stringify({ daybook: 1, tasks, apps, posts }, null, 1)], 'ui-backup.json', { type: 'application/json' })) }, 'Save a backup'), h('button', { class: 'btn alt', onclick: restore }, 'Restore a backup'))),
+    sec('Backup', h('div', { class: 'stack' }, h('p', { class: 'small soft' }, 'Your tasks and Cattings’ hearts are stored only on this phone. Save a copy now and then.'), h('button', { class: 'btn alt', onclick: () => share(new File([JSON.stringify({ daybook: 1, tasks, apps, posts, hearts }, null, 1)], 'ui-backup.json', { type: 'application/json' })) }, 'Save a backup'), h('button', { class: 'btn alt', onclick: restore }, 'Restore a backup'))),
     h('p', { class: 'sec small soft' }, 'Cattings answers from the WordNet dictionary and Wikipedia. Ask Claude opens claude.ai with your own account. Forecasts use the Met Office model through Open-Meteo. Weather warnings by the Met Office, news by BBC News, history from Wikipedia.')];
 }
 async function askNotify() { const p = await Notification.requestPermission(); toast(p === 'granted' ? 'Notifications are on' : 'Notifications are off'); redraw(); }
@@ -271,6 +274,7 @@ function restore() {
       tasks = [...tasks.filter(t => !ids.has(t.id)), ...inc]; save('tasks', tasks);
       if (Array.isArray(j.apps)) { apps = j.apps.filter(a => a?.name && C.safeUrl(a.url)).map(a => ({ name: String(a.name), url: a.url, icon: ICONS[a.icon] ? a.icon : undefined })); save('apps', apps); }
       if (j.posts) { posts = P.cleanPosts(j.posts); save('posts', posts); }
+      if (j.hearts) { hearts = H.mergeHearts(hearts, j.hearts); save('hearts', hearts); }
       redraw(); toast(`Restored ${inc.length} task${inc.length === 1 ? '' : 's'}`);
     } catch { toast('That file isn’t a Ui backup.'); }
   };
@@ -324,13 +328,50 @@ function placeSheet() {
   open('Weather location', form, h('button', { class: 'btn alt', style: 'margin-top:10px', onclick: () => { sheet.close(); locate(); } }, 'Use my current location'), res);
 }
 
+/* ---------- Cattings' hearts ---------- */
+function heartRow() {
+  const l = H.level(hearts.points), el = h('span', { class: 'hearts', role: 'img', 'aria-label': `${l.full} of 5 hearts, ${l.name}` });
+  for (let i = 0; i < 5; i++) el.append(h('span', { class: 'heart', style: `--full:${i < l.full ? 100 : i === l.full ? Math.round(l.part * 100) : 0}%` }, icon('heart'), icon('heart')));
+  return el;
+}
+const LINES = {
+  feed: [['Munch munch. That’s good fish.', 'For me? I’ll be polite and eat it all.', 'Crunchy. My favourite.'], 'I’m full, thank you. More tomorrow?'],
+  pat: [['Purr. Just there.', 'Purrrr. Don’t stop.', 'Oh, that’s the spot.'], 'Purr. I could sit here all day.'],
+  play: [['Got it! Again!', 'I’m fast. Did you see that?', 'Pounce! I win.'], 'That was fun. I’m puffed out for today, but I’ll still play.']
+};
+let careT, owed = false, showCare = null; // owed: a new heart still to celebrate once his move ends.
+// showCare: updates his panel while it is open
+function floatUp(kind) { // little hearts, or his fish, over the spot where he is standing
+  if (!buddy || bub.hidden) return; const b = bub.firstChild.getBoundingClientRect();
+  for (let i = 0; i < (kind === 'fish' ? 1 : 3); i++) { const e = h('span', { class: 'float ' + kind, 'aria-hidden': 'true', style: `left:${b.left + b.width * (kind === 'fish' ? .5 : .3 + i * .2)}px;top:${b.top + b.height * (kind === 'fish' ? .41 : .2)}px;animation-delay:${i * .14}s` }, icon(kind)); document.body.append(e); setTimeout(() => e.remove(), 2200); }
+}
+function gain(kind) { const r = H.care(hearts, kind, C.keyOf(new Date())); hearts = r.hearts; if (r.counted) save('hearts', hearts); return r; }
+function newHeart() { // said in his panel if it is open, so the message never covers him
+  act('cheer'); floatUp('heart'); const m = `A new heart! Now we’re at ${H.level(hearts.points).full} of 5.`; if (showCare) showCare(m); else toast(`Cattings: ${m}`, 6000);
+}
+function tend(kind) {
+  const r = gain(kind), set = LINES[kind], m = kind === 'feed' ? 'talk' : kind === 'pat' ? 'rub' : Math.random() < .5 ? 'jump' : 'cheer'; hush(); clearTimeout(careT); owed ||= r.grew;
+  if (kind === 'feed') floatUp('fish'); else if (r.counted) floatUp('heart');
+  act(m); careT = setTimeout(() => { if (kind === 'feed') { if (buddy?.move === 'talk') buddy.rest(); if (r.counted && !owed) floatUp('heart'); } if (owed) { owed = false; newHeart(); } }, { feed: 1900, pat: 3400, play: 900 }[kind]);
+  showCare?.(r.counted ? set[0][Math.floor(Math.random() * set[0].length)] : set[1]);
+}
+// Stroking him from side to side is a pat. A plain tap still opens his panel.
+function strokes(el) {
+  let x = null, far = 0, stroked = false;
+  el.addEventListener('pointerdown', e => { x = e.clientX; far = 0; stroked = false; });
+  el.addEventListener('pointermove', e => { if (x === null || (e.pointerType === 'mouse' && !e.buttons)) return; far += Math.abs(e.clientX - x); x = e.clientX; if (far > 70 && !stroked) { stroked = true; tend('pat'); } });
+  for (const t of ['pointerup', 'pointercancel', 'pointerleave']) el.addEventListener(t, () => { x = null; });
+  el.addEventListener('click', e => { if (stroked) { e.stopImmediatePropagation(); stroked = false; } }, true);
+}
+
 /* ---------- the 3D helper ---------- */
 let buddy = null, roam = null, stageT;
 // Walking by himself: the owner's own choice wins. Until they choose, it follows the phone's Reduce Motion setting.
 const lessMotion = matchMedia('(prefers-reduced-motion: reduce)'), wanders = () => prefs.wander ?? !lessMotion.matches;
 const isNight = () => { const n = new Date(), u = sunTimes(n); return C.phaseOf(n, u.r, u.s) === 'night'; };
 const talk = h('section', { id: 'talk', hidden: true, 'aria-label': 'Cattings' }), bub = h('button', { id: 'buddy', 'aria-label': 'Talk to Cattings', 'aria-expanded': 'false', onclick: () => { if (talk.hidden) { openTalk(); act('rub'); } else closeTalk(); } }, h('canvas', { width: 260, height: 300 }));
-function closeTalk() { if (!talk.hidden) hush(); talk.hidden = true; bub.setAttribute('aria-expanded', 'false'); }
+strokes(bub);
+function closeTalk() { showCare = null; if (!talk.hidden) hush(); talk.hidden = true; bub.setAttribute('aria-expanded', 'false'); }
 const shards = {};
 const dict = k => shards[k] ??= fetch(`dict/${k}.json`).then(r => r.ok ? r.json() : null).catch(() => { delete shards[k]; return null; });
 async function wiki(q) {
@@ -341,7 +382,7 @@ function catContext() {
   const now = new Date(), key = C.keyOf(now), hm = `${C.pad(now.getHours())}:${C.pad(now.getMinutes())}`, live = daily.key === key && daily.events?.length, facts = live ? daily.events : FACTS, D = weather?.daily, i = weather ? Math.max(0, sunTimes(now).i) : 0;
   const tasksFor = k => C.tasksOn(tasks, k).map(t => ({ title: t.title, time: t.time && fmtTime(t.time), done: C.isDone(t, k), late: k === key && t.time && t.time < hm }));
   const dayOf = n => D && D.time[n] && { desc: C.weatherOf(D.weather_code[n])[0].toLowerCase(), max: deg(D.temperature_2m_max[n]), min: deg(D.temperature_2m_min[n]), maxC: D.temperature_2m_max[n], rain: D.precipitation_probability_max[n] || 0 };
-  return { now, time: fmtTime(hm), date: now.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }), day: tasksFor(key), tomorrow: tasksFor(C.addDays(key, 1)), news: (uk?.news || []).map(n => n.text), fact: facts[Math.floor(Math.random() * facts.length)], quote: QUOTES[Math.floor(Math.random() * QUOTES.length)], dict, wiki,
+  return { now, time: fmtTime(hm), date: now.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }), day: tasksFor(key), tomorrow: tasksFor(C.addDays(key, 1)), news: (uk?.news || []).map(n => n.text), fact: facts[Math.floor(Math.random() * facts.length)], quote: QUOTES[Math.floor(Math.random() * QUOTES.length)], hearts: H.heartLine(hearts.points), dict, wiki,
     weather: weather && { place: prefs.place.gps ? 'your area' : prefs.place.name.split(',')[0], now: deg(weather.current.temperature_2m), feels: deg(weather.current.apparent_temperature), desc: C.weatherOf(weather.current.weather_code)[0].toLowerCase(), today: dayOf(i), tomorrow: dayOf(i + 1) } };
 }
 let speakN = 0, mouthT, gestureT;
@@ -365,18 +406,22 @@ function openTalk() {
     try { if (!prefs.mute) speechSynthesis.speak(new SpeechSynthesisUtterance('')); } catch { /* iPhones only allow a voice that starts from a tap */ }
     const c = C.parseCommand(q);
     if (c?.move) { answer({ say: c.move === 'sleep' ? 'Goodnight…' : 'Watch this!' }); return act(c.move); }
+    if (c?.care) return tend(c.care);
     if (c?.tab) { closeTalk(); return go(c.tab); }
     if (c?.task) { tasks.push({ id: newId(), lead: '0', notes: '', done: [], ...c.task }); save('tasks', tasks); redraw(); const m = `I’ve added “${c.task.title}” for ${c.task.date === key ? 'today' : fmtDay(c.task.date)}${c.task.time ? ' at ' + fmtTime(c.task.time) : ''}${c.task.repeat === 'daily' ? ', every day' : ''}.`; answer({ say: m }); return speak(m); }
     line.textContent = 'Let me think…'; act('think');
     const a = await reply(q, { ...catContext(), last }); if (id !== turn || talk.hidden) return;
     last = a; answer(a); if (a.move === 'quiet') hush(); else speak(a.say, a.move);
   }
+  const meter = h('button', { class: 'meter', type: 'button', onclick: () => { turn++; answer({ say: H.heartLine(hearts.points) }); } }, heartRow(), h('span', { class: 'small soft' }, H.level(hearts.points).name));
+  showCare = text => { turn++; you.hidden = true; answer({ say: text }); meter.replaceChildren(heartRow(), h('span', { class: 'small soft' }, H.level(hearts.points).name)); };
   const form = h('form', { class: 'ask', onsubmit: e => { e.preventDefault(); const i = form.elements.q, q = i.value.trim(); if (!q) return; i.value = ''; tell(q); } },
     h('div', { class: 'askrow' }, h('input', { name: 'q', 'aria-label': 'Ask or tell Cattings', placeholder: 'Ask me a question', autocomplete: 'off', enterkeyhint: 'send', maxlength: 300 }), h('button', { class: 'send', 'aria-label': 'Send' }, icon('right'))),
+    h('div', { class: 'chips' }, chip('Feed', () => tend('feed')), chip('Pat', () => tend('pat')), chip('Play', () => tend('play'))),
     h('div', { class: 'chips' }, chip('My day', () => tell('What are my tasks today?')), chip('Weather', () => tell('What’s the weather?')), chip('News', () => tell('What’s the news?')), chip('Joke', () => tell('Tell me a joke')), chip('Dance', () => act('dance'))),
     h('p', { class: 'small soft' }, 'General questions are looked up on Wikipedia.'));
   const mute = h('button', { class: 'link', type: 'button', onclick: () => { prefs.mute = !prefs.mute; save('prefs', prefs); mute.textContent = prefs.mute ? 'Voice off' : 'Voice on'; if (prefs.mute) hush(); } }, prefs.mute ? 'Voice off' : 'Voice on');
-  talk.replaceChildren(h('div', { class: 'talkhead' }, h('b', {}, 'Cattings'), h('span', {}, mute, h('button', { class: 'link', type: 'button', onclick: closeTalk }, 'Close'))), h('div', { class: 'said' }, you, line, more), form); talk.hidden = false; bub.setAttribute('aria-expanded', 'true'); roam?.home();
+  talk.replaceChildren(h('div', { class: 'talkhead' }, h('b', {}, 'Cattings'), h('span', {}, mute, h('button', { class: 'link', type: 'button', onclick: closeTalk }, 'Close'))), meter, h('div', { class: 'said' }, you, line, more), form); talk.hidden = false; bub.setAttribute('aria-expanded', 'true'); roam?.home();
 }
 function act(m) {
   if (!buddy || bub.hidden) return; roam?.halt(); const ms = buddy.play(m); roam?.busy(ms); clearTimeout(stageT);
@@ -411,7 +456,8 @@ function remind() {
 }
 let minute = -1, dayKey = C.keyOf(new Date());
 function tick() {
-  remind(); const n = new Date(); if (n.getMinutes() === minute) return; minute = n.getMinutes();
+  remind(); const n = new Date(); if (n.getMinutes() === minute) return; const together = minute >= 0; minute = n.getMinutes();
+  if (together && !document.hidden && buddy && !bub.hidden && gain('time').grew) newHeart();
   const k = C.keyOf(n); if (k !== dayKey) { if (sel === dayKey) { sel = k; month = k.slice(0, 7); } dayKey = k; refreshDaily(); redraw(); }
   else if (tab === 'today') { const s = $('.sky'), x = $('.hours')?.scrollLeft; s?.replaceWith(sky()); buddy?.set({ night: isNight() }); if (x) $('.hours')?.scrollTo(x, 0); }
   if (n.getMinutes() % 15 === 0) refreshUK();

@@ -146,3 +146,16 @@ test('sw.js was updated for every changed file', async () => {
   for (const f of list.filter(f => f.endsWith('.js'))) for (const [, i] of (await readFile(new URL(f, import.meta.url), 'utf8')).matchAll(/(?:^import .*? from |import\()'(\.[^']+)'/gm))
     assert(list.includes(new URL(i, 'http://x/' + f).pathname.slice(1)), `${f} needs ${i}, which is not in SHELL`);
 });
+test('hearts grow with care, a little each day, and are never lost', async () => {
+  const H = await import('./hearts.js'); let h = H.cleanHearts(null), r; assert.deepEqual(H.level(0), { full: 0, part: 0, name: 'Just met', left: 10 });
+  for (let i = 0; i < 100; i++) { r = H.care(h, 'pat', '2026-12-22'); h = r.hearts; } assert.equal(h.points, 5, 'tapping all day counts five times'); assert.equal(r.counted, false);
+  h = H.care(h, 'feed', '2026-12-22').hearts; r = H.care(h, 'play', '2026-12-22'); h = r.hearts; assert.equal(h.points, 16, 'food, a pat and a game together earn extra'); assert(r.grew); assert.equal(H.level(h.points).full, 1);
+  h = H.care(h, 'play', '2026-12-22').hearts; assert.equal(h.points, 19, 'the extra comes once a day');
+  const later = H.care(h, 'pat', '2027-03-01').hearts; assert.equal(later.points, 20, 'time away takes nothing'); assert.equal(later.done.play, 0);
+  let days = 0, d = H.cleanHearts(null); while (H.level(d.points).full < 5) { days++; for (const k in H.CARE) for (let i = 0; i < H.CARE[k].daily; i++) d = H.care(d, k, C.addDays('2026-12-22', days)).hearts; } assert(days >= 8 && days <= 21, String(days));
+  assert.equal(H.mergeHearts(later, { points: 3 }).points, 20); assert.equal(H.mergeHearts(later, { points: 90 }).points, 90); assert.equal(H.mergeHearts(later, undefined).points, 20);
+  for (const bad of [{ points: -4 }, { points: 'lots' }, { points: Infinity }, [], 'x', { done: { feed: 99 } }]) { const c = H.cleanHearts(bad); assert.equal(c.points, 0); assert(c.done.feed <= 3); }
+  assert.deepEqual(C.parseCommand('feed Cattings'), { care: 'feed' }); assert.deepEqual(C.parseCommand('stroke him'), { care: 'pat' }); assert.deepEqual(C.parseCommand('let’s play'), { care: 'play' }); assert.equal(C.parseCommand('play some music'), null); assert.equal(C.parseCommand('add feed the cat').task.title, 'Feed the cat');
+  const { reply } = await import('./brain.js'), ctx = { hearts: H.heartLine(50), day: [], tomorrow: [], news: [], dict: async () => null, wiki: async () => ({ title: 'T', text: 'W', url: 'https://en.wikipedia.org/' }) };
+  assert.match((await reply('How many hearts do we have?', ctx)).say, /2 of 5 hearts/); assert.match((await reply('How many hearts does an octopus have?', ctx)).say, /W$/);
+});

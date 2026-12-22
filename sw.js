@@ -1,7 +1,7 @@
-const CACHE = 'daybook-v21';
+const CACHE = 'daybook-v22';
 // A fingerprint of the files below. npm test says what to put here when one of them changes.
-const FILES = '5a2355181e86';
-const SHELL = ['./', 'index.html', 'style.css', 'app.js', 'core.js', 'look.js', 'roam.js', 'brain.js', 'cat/cat.js', 'cat/coat.js', 'cat/body.js', 'cat/three.js', 'content.js', 'posts.js', 'manifest.webmanifest', 'fonts/archivo.woff2', 'icons/icon-192.png', 'icons/apple-touch-icon.png'];
+const FILES = 'e9c46bd899ef';
+const SHELL = ['./', 'index.html', 'style.css', 'app.js', 'core.js', 'look.js', 'roam.js', 'brain.js', 'hearts.js', 'cat/cat.js', 'cat/coat.js', 'cat/body.js', 'cat/three.js', 'content.js', 'posts.js', 'manifest.webmanifest', 'fonts/archivo.woff2', 'icons/icon-192.png', 'icons/apple-touch-icon.png'];
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL.map(u => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith('daybook-') && k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())));
 // Own files: the saved copy at once, so a weak signal cannot hold up opening. The network is only for files not saved yet.

@@ -114,3 +114,9 @@ input,select,textarea{width:100%;min-width:0;min-height:48px;font-size:16px;font
 .post .body b{font-size:18px;font-weight:650}.post em{font-style:normal;color:var(--accent)}.post .body p{margin-top:3px}.post .link{margin-right:16px}.done em{color:inherit}
 .postsum{padding:4px 20px 0}.postsum .btn{margin-top:14px}.postsum progress{width:100%;height:8px;margin-top:10px;appearance:none;border:0;border-radius:4px;background:var(--line);overflow:hidden}.postsum progress::-webkit-progress-bar{background:var(--line)}.postsum progress::-webkit-progress-value{background:var(--accent)}.postsum progress::-moz-progress-bar{background:var(--accent)}
 .sq:disabled{opacity:.35}.rules{margin:0;padding:14px 16px 14px 34px}.rules li+li{margin-top:8px}
+.hearts{display:inline-flex;gap:3px}.heart{position:relative;width:20px;height:20px;color:var(--soft)}.heart svg{position:absolute;inset:0;width:20px;height:20px;display:block}.heart svg+svg{color:var(--love);fill:currentColor;clip-path:inset(0 calc(100% - var(--full)) 0 0)}
+:root{--love:#d6336c}.meter{min-height:44px;display:flex;align-items:center;gap:10px;margin:-10px 0 4px}
+.float{position:fixed;z-index:8;width:22px;height:22px;margin:-11px;pointer-events:none;opacity:0;color:var(--love);animation:rise 1.5s ease-out both}.float svg{width:22px;height:22px;fill:currentColor}.float.fish{width:22px;height:22px;color:#3f7f9f;animation:eaten 1.700s ease-in both}
+#buddy canvas{touch-action:pan-y}
+@keyframes rise{20%{opacity:1}to{opacity:0;transform:translateY(-64px)}}@keyframes eaten{0%{opacity:0;transform:translateY(-54px)}30%,60%{opacity:1;transform:none}to{opacity:0;transform:scale(.3)}}
+@media(prefers-reduced-motion:reduce){.float,.float.fish{animation-name:fade}}@keyframes fade{30%,70%{opacity:1}to{opacity:0}}

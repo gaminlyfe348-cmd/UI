@@ -126,6 +126,7 @@ export function googleCalUrl(t) {
 export function parseCommand(raw, now = new Date()) {
   const s = raw.trim().replace(/[.!?]+$/, ''), low = s.toLowerCase();
   const mv = low.match(/^(?:please |can you |could you |will you )?(?:do a |have a |go to )?(dance|wave|jump|spin|cheer|sleep|nap|think|stretch|knead|make biscuits|cheek rub|rub|nuzzle)(?: for me| please| around)?$/); if (mv) return { move: { nap: 'sleep', 'make biscuits': 'knead', 'cheek rub': 'rub', nuzzle: 'rub' }[mv[1]] || mv[1] };
+  const tend = low.match(/^(?:please |can i |let me |i(?:'ll|’ll| will| want to) |let's |let’s )?(feed|pat|pet|stroke|play)(?: with)?(?: you| him| cattings| the cat)?$/); if (tend) return { care: { pet: 'pat', stroke: 'pat' }[tend[1]] || tend[1] };
   const tab = low.match(/^(?:open|show|go to)(?: me)?(?: my| the)? (today|home|calendar|posts|compass|settings)$/); if (tab) return { tab: tab[1] === 'home' ? 'today' : tab[1] };
   const add = s.match(/^(?:please )?(?:add|remind me to|new task:?)\s+(.+)$/i); if (!add) return null;
   let text = add[1].replace(/^(?:a )?task(?: to|:)?\s+/i, ''), date = keyOf(now), time = '', repeat = 'none', dated = false;
