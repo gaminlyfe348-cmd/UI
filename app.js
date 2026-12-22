@@ -8,6 +8,7 @@ import { help } from './help.js';
 import * as V from './clean.js';
 import * as S from './stats.js';
 import * as T from './treat.js';
+import * as J from './joy.js';
 
 /* ---------- storage ---------- */
 const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
@@ -27,7 +28,7 @@ let apps = load('apps', null); apps = Array.isArray(apps) ? V.cleanApps(apps) : 
 let prefs = V.cleanPrefs(load('prefs', {}), { unit: 'c', place: { name: 'London', lat: 51.51, lon: -.13 } });
 let weather = V.cleanWeather(load('weather', null)), daily = V.cleanDaily(load('daily', {})), uk = V.cleanUK(load('uk', null));
 let posts = P.cleanPosts(load('posts', null)), postDay = Math.max(0, P.planDay(posts.start, C.keyOf(new Date())));
-let hearts = H.cleanHearts(load('hearts', null)), hunger = S.cleanHunger(load('hunger', null));
+let hearts = H.cleanHearts(load('hearts', null)), hunger = S.cleanHunger(load('hunger', null)); J.remember(load('said', null), s => { try { localStorage.setItem('daybook.said', JSON.stringify(s)); } catch { /* he may repeat himself, that's all */ } });
 let finds = T.cleanFinds(load('finds', null), C.keyOf(new Date())), game = null; if (!load('finds', null)?.met) save('finds', finds);
 let tab = 'today', sel = C.keyOf(new Date()), month = sel.slice(0, 7), shift = { q: 0, h: 0 }, weatherError = '';
 
@@ -270,7 +271,7 @@ function settings() {
     !standalone && sec('Put Ui on your Home Screen', h('p', { class: 'card pad' }, IOS ? 'In Safari, tap Share, then Add to Home Screen.' : 'Open your browser’s menu, then tap Add to Home screen or Install app.')),
     sec('Weather', h('div', { class: 'card' }, row(prefs.place?.name || 'No place chosen', btn('Change', placeSheet)), row('Temperature', btn(prefs.unit === 'f' ? 'Fahrenheit' : 'Celsius', () => { prefs.unit = prefs.unit === 'f' ? 'c' : 'f'; save('prefs', prefs); redraw(); })))),
     sec('Reminders', h('div', { class: 'card' }, row('Notifications while Ui is open', perm === 'granted' ? 'On' : perm === 'default' ? btn('Turn on', askNotify) : h('span', { class: 'soft' }, perm === 'denied' ? 'Blocked' : 'Unavailable'))), h('p', { class: 'small soft', style: 'margin-top:8px' }, 'To be alerted when Ui is closed, open a task and add it to your phone’s calendar.')),
-    look.buddy && sec('Cattings', h('div', { class: 'card' }, row('Hearts', heartRow()), row('Hunger', S.hungerWord(S.hungerNow(hunger))), row('', btn('See his stats', () => go('stats'))), row('Walk around by himself', btn(wanders() ? 'On' : 'Off', () => { prefs.wander = !wanders(); save('prefs', prefs); dressBuddy(); redraw(); })), prefs.wander === undefined && lessMotion.matches && h('p', { class: 'pad small soft' }, 'Off because your phone has Reduce Motion on. Turn it on here to let him walk anyway.'))),
+    look.buddy && sec('Cattings', h('div', { class: 'card' }, row('Hearts', heartRow()), row('Hunger', S.hungerWord(S.hungerNow(hunger))), row('', btn('See his stats', () => go('stats'))), row('Silly thoughts now and then', btn(prefs.thoughts === false ? 'Off' : 'On', () => { prefs.thoughts = prefs.thoughts === false; save('prefs', prefs); redraw(); })), row('Walk around by himself', btn(wanders() ? 'On' : 'Off', () => { prefs.wander = !wanders(); save('prefs', prefs); dressBuddy(); redraw(); })), prefs.wander === undefined && lessMotion.matches && h('p', { class: 'pad small soft' }, 'Off because your phone has Reduce Motion on. Turn it on here to let him walk anyway.'))),
     sec('App shortcuts', h('div', { class: 'card' }, apps.map((a, i) => row(a.name, i > 0 && btn('Move up', () => { [apps[i - 1], apps[i]] = [apps[i], apps[i - 1]]; save('apps', apps); redraw(); }), btn('Edit', () => appSheet(i)))), row('', btn('Add an app', () => appSheet())))),
     backup(),
     h('p', { class: 'sec small soft' }, 'Cattings answers from the WordNet dictionary and Wikipedia. Ask Claude opens claude.ai with your own account. Forecasts use the Met Office model through Open-Meteo. Weather warnings by the Met Office, news by BBC News, history from Wikipedia.')];
@@ -350,11 +351,6 @@ function heartRow() {
   for (let i = 0; i < 5; i++) el.append(h('span', { class: 'heart', style: `--full:${i < l.full ? 100 : i === l.full ? Math.round(l.part * 100) : 0}%` }, icon('heart'), icon('heart')));
   return el;
 }
-const LINES = {
-  feed: [['Munch munch. That’s good fish.', 'For me? I’ll be polite and eat it all.', 'Crunchy. My favourite.'], 'I’m full, thank you. I’ll save it for later.'],
-  pat: [['Purr. Just there.', 'Purrrr. Don’t stop.', 'Oh, that’s the spot.'], 'Purr. I could sit here all day.'],
-  play: [['Got it! Again!', 'I’m fast. Did you see that?', 'Pounce! I win.'], 'That was fun. I’m puffed out for today, but I’ll still play.']
-};
 let careT, owed = false, asking = false, showCare = null; // owed: a new heart still to celebrate once his move ends.
 // showCare: updates his panel while it is open
 function floatUp(kind) { // little hearts, or his fish, over the spot where he is standing
@@ -372,10 +368,10 @@ function newHeart() { // said in his panel if it is open, so the message never c
 }
 function tend(kind) {
   const wasFull = kind === 'feed' && S.isFull(S.hungerNow(hunger)); if (kind === 'feed' && !wasFull) { hunger = S.feedHunger(hunger); save('hunger', hunger); }
-  const r = gain(kind), set = LINES[kind], m = kind === 'feed' ? 'talk' : kind === 'pat' ? 'rub' : Math.random() < .5 ? 'jump' : 'cheer'; hush(); clearTimeout(careT); owed ||= r.grew;
+  const r = gain(kind), m = kind === 'feed' ? 'talk' : kind === 'pat' ? 'rub' : Math.random() < .5 ? 'jump' : 'cheer'; hush(); clearTimeout(careT); owed ||= r.grew;
   if (kind === 'feed') floatUp('fish'); else if (r.counted) floatUp('heart');
   act(m); careT = setTimeout(() => { if (kind === 'feed') { if (buddy?.move === 'talk') buddy.rest(); roam?.busy(0); if (r.counted && !owed) floatUp('heart'); } if (owed) newHeart(); }, { feed: 1900, pat: 3400, play: 900 }[kind]);
-  tellCare(wasFull || (kind !== 'feed' && !r.counted) ? set[1] : set[0][Math.floor(Math.random() * set[0].length)]);
+  const list = wasFull ? 'full' : kind; tellCare(J.fresh(J.CARE_LINES[list], list));
 }
 // Stroking him from side to side is a pat. A plain tap still opens his panel.
 function strokes(el) {
@@ -455,7 +451,7 @@ function openTalk() {
   const hello = 'Meow, I’m Cattings. ' + (left ? `You have ${left} thing${left > 1 ? 's' : ''} left today.` : all.length ? 'Everything is done today.' : 'Nothing is planned today.') + ' Ask me anything.';
   const you = h('p', { class: 'you small soft', hidden: true }), line = h('p', { class: 'say', role: 'status' }, hello), more = h('div', { class: 'chips', hidden: true }); let turn = 0, last = null; // last: his answer before this one, so "another one" makes sense
   const chip = (t, fn) => h('button', { class: 'chip', type: 'button', onclick: fn }, t);
-  const answer = a => { line.textContent = a.say; more.replaceChildren(...[a.link && h('a', { class: 'chip', href: a.link, ...(!a.link.startsWith('tel:') && { target: '_blank', rel: 'noopener' }) }, a.linkText || 'Read more'), a.ask && chip('Ask Claude', () => askClaude(a.ask))].filter(Boolean)); more.hidden = !more.childNodes.length; talk.classList.toggle('helping', a.topic === 'help'); line.parentNode.scrollTop = 0; }; // helping: only the help and its call button, with nothing hidden
+  const answer = a => { if (a.topic === 'help') helped = Date.now(); line.textContent = a.say; more.replaceChildren(...[a.link && h('a', { class: 'chip', href: a.link, ...(!a.link.startsWith('tel:') && { target: '_blank', rel: 'noopener' }) }, a.linkText || 'Read more'), a.ask && chip('Ask Claude', () => askClaude(a.ask))].filter(Boolean)); more.hidden = !more.childNodes.length; talk.classList.toggle('helping', a.topic === 'help'); line.parentNode.scrollTop = 0; }; // helping: only the help and its call button, with nothing hidden
   async function tell(q) {
     const id = ++turn; asking = false; you.textContent = `You: ${q}`; you.hidden = false; more.hidden = true;
     const trouble = help(q); if (trouble) { last = trouble; hush(); return answer(trouble); } // before tasks and tricks, so nothing is added or acted out
@@ -484,7 +480,23 @@ function act(m) {
   // Big moves take center stage, then the helper walks back to its corner.
   const big = m === 'dance' || m === 'spin'; bub.classList.toggle('stage', big); if (big) { closeTalk(); stageT = setTimeout(() => bub.classList.remove('stage'), ms); }
 }
-function praise() { const k = C.keyOf(new Date()); act(C.tasksOn(tasks, k).every(t => C.isDone(t, k)) ? 'dance' : 'cheer'); }
+function praise() {
+  const k = C.keyOf(new Date()), all = C.tasksOn(tasks, k).every(t => C.isDone(t, k)); act(all ? 'dance' : 'cheer'); bubble(all ? J.fresh(J.ALL_DONE, 'all') : J.fresh(J.PRAISE, 'praise'), 2600);
+}
+// A few words over his head. They let taps through, and go at the first touch or by themselves.
+let bubbleT, touched = Date.now(), thoughtAt = Date.now() + J.FIRST, helped = 0;
+const pop = () => { clearTimeout(bubbleT); $('#bubble')?.remove(); };
+function bubble(text, ms) {
+  if (!buddy || bub.hidden || !talk.hidden) return; pop(); const b = bub.firstChild.getBoundingClientRect(), e = h('div', { id: 'bubble' }, text); document.body.append(e);
+  const w = e.offsetWidth, x = Math.max(10, Math.min(innerWidth - w - 10, b.left + b.width / 2 - w / 2)), above = b.top - e.offsetHeight + 6;
+  e.style.left = x + 'px'; e.style.top = (above > 10 ? above : b.bottom) + 'px'; bubbleT = setTimeout(pop, ms);
+}
+addEventListener('pointerdown', () => { touched = Date.now(); pop(); }, { capture: true, passive: true }); addEventListener('scroll', () => { touched = Date.now(); pop(); }, { passive: true }); addEventListener('keydown', () => { touched = Date.now(); pop(); }, true);
+function muse() { // a silly thought of his own, now and then
+  const now = Date.now(), typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '');
+  if (prefs.thoughts === false || !J.mayThink(now, { due: thoughtAt, touched, helped, free: settled() && talk.hidden && !typing && !owed })) return;
+  thoughtAt = J.nextThought(now); const t = J.fresh(J.THOUGHTS, 'thought'); roam?.busy(5000); bubble(t, 6000);
+}
 function placeBuddy() { bub.hidden = !look.buddy || (!['today', 'calendar', 'stats'].includes(tab)); bub.classList.toggle('up', tab === 'calendar'); document.body.classList.toggle('has-buddy', !bub.hidden); closeTalk(); roam?.home(); buddy?.run(); }
 function dressBuddy() { buddy?.set({ night: isNight(), lively: prefs.wander === true }); bub.classList.toggle('lively', prefs.wander === true); if (bub.hidden === !!look.buddy) placeBuddy(); }
 async function startBuddy() {
@@ -515,7 +527,7 @@ function remind() {
 }
 let minute = -1, dayKey = C.keyOf(new Date());
 function tick() {
-  remind(); if (owed && settled()) newHeart(); const n = new Date(); if (n.getMinutes() === minute) return; const together = minute >= 0; minute = n.getMinutes();
+  remind(); if (owed && settled()) newHeart(); muse(); const n = new Date(); if (n.getMinutes() === minute) return; const together = minute >= 0; minute = n.getMinutes();
   if (together && !document.hidden && buddy && !bub.hidden && gain('time').grew) { if (settled()) newHeart(); else owed = true; }
   const k = C.keyOf(n); if (k !== dayKey) { if (sel === dayKey) { sel = k; month = k.slice(0, 7); } dayKey = k; refreshDaily(); redraw(); }
   else if (tab === 'today') { const s = $('.sky'), x = $('.hours')?.scrollLeft; s?.replaceWith(part(sky, 'The sky') || ''); buddy?.set({ night: isNight() }); if (x) $('.hours')?.scrollTo(x, 0); }

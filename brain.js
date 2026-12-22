@@ -1,6 +1,7 @@
 // What Cattings says. Answers come from the app's own data, the built-in dictionary (dict/), or Wikipedia.
 // It is a set of rules, not an AI model: anything it can't answer is offered to Claude.
 import { help } from './help.js';
+import { fresh, JOKES, THOUGHTS } from './joy.js';
 const pick = (a, r) => a[Math.floor(r() * a.length)];
 const list = a => a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a.at(-1);
 const cap = s => s[0].toUpperCase() + s.slice(1), an = w => (/^[aeiou]/i.test(w) ? 'an ' : 'a ') + w;
@@ -60,7 +61,6 @@ function define({ word, senses }, r) {
   if (ex) s += ` For example: “${cap(end(ex))}”`; if (syn.length) s += ` Similar words are ${list(syn)}.`; else if (other) s += ` It can also be ${an(other[0])}, meaning ${other[1]}.`; return s;
 }
 
-const JOKES = ['Why did the cat sit on the computer? To keep an eye on the mouse.', 'What do you call a pile of kittens? A meow-ntain.', 'What’s a cat’s favourite colour? Purr-ple.', 'Why don’t cats play poker in the jungle? Too many cheetahs.', 'What do cats read in the morning? The mewspaper.', 'How do cats end a fight? They hiss and make up.'];
 
 // ctx: { now, day, tomorrow, weather, news, fact, quote, dict(shard), wiki(question), rnd, last }. last is his answer before this one, for "another one" and "what about tomorrow".
 // The answer: { say, move, topic, ask (offer to Claude), link, linkText }. The move "quiet" means show the words and say nothing.
@@ -79,6 +79,7 @@ async function answer(raw, ctx) {
   if (has(/^(stop|stop talking|(please )?be quiet|quiet|shush|shh+|hush|shut up)( please)?$/)) return say('Okay. Not another meow.', 'quiet');
   if (has(/^(hi|hello|hey|hiya|good (morning|afternoon|evening)|meow|miaow|cattings)\b/) && s.split(' ').length < 5) return say(pick(['Meow! Hello. It’s lovely to see you.', 'Hello! I was hoping you’d visit.', 'Hi there. I’m wide awake and ready to help.'], r), 'rub');
   if (has(/\bhow are you|how('s| is) it going|are you (ok|okay|alright|well)\b/)) return say(pick(['I’m very well, thank you. I found a warm spot on your screen.', 'Purrfectly fine, thanks. How is your day going?', 'A little sleepy, but happy to be here with you.'], r));
+  if (has(/^(what('s| is) on your mind|(what('s| are| r) )?(you )?thinking( about)?|what are you thinking( about)?|penny for your thoughts|(say|tell me) something (funny|silly|random)|(tell me |share |got )?(a |an? |any |another )?(silly |random |cat )*thoughts?|surprise me|entertain me|cheer me up)$/)) return say(fresh(THOUGHTS, 'thought', r), 'jump');
   if (has(/(what('s| is) your name|who are you|what are you)\b/)) return say('I’m Cattings, your tabby cat in the black shades. I look after your tasks, and I know the weather, the news and 75,000 English words.', 'wave');
   if (has(/are you (an? )?(ai|real|robot|claude|human|alive)|who made you/)) return say('I’m a cat made of code. I answer from rules, a dictionary and Wikipedia, so I don’t really think. Claude built me, and I can pass harder questions to Claude.');
   if (has(/what can you do|^help$|how do (i|you) use/)) return say('Ask me about your tasks, the weather, the news, a word’s meaning, a sum, or a person, place or thing. You can also say “remind me to call Mum at 5”, or tell me to dance.');
@@ -98,7 +99,7 @@ async function answer(raw, ctx) {
   const conv = convert(q); if (conv) return say(conv, 'think');
   const now = ctx.now || new Date(), until = daysUntil(s, now); if (until) return say(until);
   if (has(/\b(date|day)\b.*\btomorrow$/) && has(/^what/)) return say(`Tomorrow is ${new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}.`);
-  if (has(/\bjoke\b|make me laugh/)) return say(pick(JOKES, r), 'cheer');
+  if (has(/\bjoke\b|make me laugh/)) return say(fresh(JOKES, 'joke', r), 'cheer');
   const n = sum(q); if (n !== null) return say(pick([`That makes ${n.toLocaleString('en-GB', { maximumFractionDigits: 6 })}.`, `The answer is ${n.toLocaleString('en-GB', { maximumFractionDigits: 6 })}.`], r), 'think');
   if (has(/what('s| is) the time|what time is it|^time$/)) return say(`It’s ${ctx.time}.`);
   if (has(/what('s| is)? (the date|today's date|day is it|day it is|is today)|what day|^date$/) && !has(/task|plan/)) return say(`Today is ${ctx.date}.`);

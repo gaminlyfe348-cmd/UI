@@ -212,3 +212,13 @@ test('the daily treat is always found, once a day, and a missed day costs nothin
   assert.doesNotMatch([...T.EMPTY, ...T.FINDS.map(x => x.line)].join(' '), /miss(ed)? you|where (have|were) you|lonely|forgot|streak|\bsad\b/i, 'no guilt');
   assert.deepEqual(C.parseCommand('Today’s treat'), { tab: 'stats' });
 });
+test('Cattings has plenty of cheerful lines, seldom repeats himself, and picks his moments', async () => {
+  const J = await import('./joy.js'), lists = { ...J.CARE_LINES, joke: J.JOKES, thought: J.THOUGHTS, praise: J.PRAISE, all: J.ALL_DONE }; assert(J.JOKES.length >= 40 && J.THOUGHTS.length >= 40);
+  for (const [k, l] of Object.entries(lists)) { assert.equal(new Set(l).size, l.length); const got = Array.from({ length: 400 }, () => J.fresh(l, k)), gap = Math.floor(l.length / 2); assert.equal(new Set(got).size, l.length, k); got.forEach((x, i) => assert(!got.slice(Math.max(0, i - gap), i).includes(x), `${k} came back too soon`)); }
+  const all = Object.values(lists).flat().join(' '); assert.doesNotMatch(all, /miss(ed)? you|where (have|were) you|lonely|forgot (me|about me)|streak|(don.t|please) (go|leave)|\bsad\b|\b(die[ds]?|dead|kill\w*)\b/i); assert(Object.values(lists).flat().every(x => x.length <= 110));
+  let kept; J.remember(null, s => { kept = JSON.stringify(s); }); const one = J.fresh(J.JOKES, 'joke'); for (let i = 0; i < 50; i++) { J.remember(JSON.parse(kept)); assert.notEqual(J.fresh(J.JOKES, 'joke'), one); if (i > 15) break; J.remember({ joke: [one] }); }
+  for (const bad of ['x', 5, [], { joke: 'x' }, { joke: [1, null] }]) { J.remember(bad); assert(J.JOKES.includes(J.fresh(J.JOKES, 'joke'))); }
+  const now = 1e9, ok = { due: now, touched: now - 9e3, helped: 0, free: true }; assert(J.mayThink(now, ok)); for (const no of [{ due: now + 1 }, { touched: now - 5e3 }, { helped: now - 6e5 }, { free: false }]) assert(!J.mayThink(now, { ...ok, ...no })); assert(J.nextThought(now, () => 0) >= now + 18e4);
+  const { reply } = await import('./brain.js'), ctx = { day: [], tomorrow: [], news: [] }; for (const q of ['What are you thinking?', 'tell me something silly', 'silly thought', 'surprise me']) assert(J.THOUGHTS.includes((await reply(q, ctx)).say), q); assert(J.JOKES.includes((await reply('tell me a joke', ctx)).say));
+  for (const q of ['I want to die', 'cheer me up I want to kill myself']) assert.equal((await reply(q, ctx)).topic, 'help');
+});
