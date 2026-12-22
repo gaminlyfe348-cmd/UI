@@ -222,3 +222,8 @@ test('Cattings has plenty of cheerful lines, seldom repeats himself, and picks h
   const { reply } = await import('./brain.js'), ctx = { day: [], tomorrow: [], news: [] }; for (const q of ['What are you thinking?', 'tell me something silly', 'silly thought', 'surprise me']) assert(J.THOUGHTS.includes((await reply(q, ctx)).say), q); assert(J.JOKES.includes((await reply('tell me a joke', ctx)).say));
   for (const q of ['I want to die', 'cheer me up I want to kill myself']) assert.equal((await reply(q, ctx)).topic, 'help');
 });
+test('the hearts are light, stay sharp and always clear away', async () => {
+  const G = await import('./glow.js'); for (const [k, s] of Object.entries(G.SHOW)) { assert(s.n <= G.MOST && s.ms <= 2000, k); for (let i = 0; i < s.n; i++) { const f = G.path(s, i, s.n); assert.equal(f[0].opacity, 0); assert.equal(f.at(-1).opacity, 0); assert.equal(f.at(-1).offset, 1);
+    for (const x of f) { assert.deepEqual(Object.keys(x).sort(), ['offset', 'opacity', 'transform'], 'only movement and fading'); assert(!/NaN/.test(x.transform)); const z = +/scale\((.+)\)/.exec(x.transform)[1]; assert(z > 0 && z <= 1, 'never blown up'); } } }
+  assert(G.SHOW.heart.n > G.SHOW.play.n && G.SHOW.play.n > G.SHOW.pat.n && G.SHOW.pat.n > G.SHOW.little.n && G.SHOW.heart.big);
+});

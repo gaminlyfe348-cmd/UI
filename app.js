@@ -9,6 +9,7 @@ import * as V from './clean.js';
 import * as S from './stats.js';
 import * as T from './treat.js';
 import * as J from './joy.js';
+import { gem, burst, beat } from './glow.js';
 
 /* ---------- storage ---------- */
 const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
@@ -346,16 +347,20 @@ function placeSheet() {
 }
 
 /* ---------- Cattings' hearts ---------- */
+let shown = null; // the points last drawn, so new ones can be seen filling up
 function heartRow() {
-  const l = H.level(hearts.points), el = h('span', { class: 'hearts', role: 'img', 'aria-label': `${l.full} of 5 hearts, ${l.name}` });
-  for (let i = 0; i < 5; i++) el.append(h('span', { class: 'heart', style: `--full:${i < l.full ? 100 : i === l.full ? Math.round(l.part * 100) : 0}%` }, icon('heart'), icon('heart')));
+  const l = H.level(hearts.points), was = H.level(Math.min(shown ?? hearts.points, hearts.points)), full = (v, i) => i < v.full ? 100 : i === v.full ? Math.round(v.part * 100) : 0, grew = !lessMotion.matches && shown !== null && hearts.points > shown; shown = hearts.points; const el = h('span', { class: 'hearts', role: 'img', 'aria-label': `${l.full} of 5 hearts, ${l.name}` });
+  for (let i = 0; i < 5; i++) {
+    const now = full(l, i), before = grew ? full(was, i) : now, e = h('span', { class: 'heart', style: `--full:${before}%` }, icon('heart'), gem()); el.append(e);
+    if (now !== before) requestAnimationFrame(() => requestAnimationFrame(() => { e.style.setProperty('--full', now + '%'); beat(e); }));
+  }
   return el;
 }
 let careT, owed = false, asking = false, showCare = null; // owed: a new heart still to celebrate once his move ends.
 // showCare: updates his panel while it is open
-function floatUp(kind) { // little hearts, or his fish, over the spot where he is standing
-  if (!buddy || bub.hidden) return; const b = bub.firstChild.getBoundingClientRect();
-  for (let i = 0; i < (kind === 'fish' ? 1 : 3); i++) { const e = h('span', { class: 'float ' + kind, 'aria-hidden': 'true', style: `left:${b.left + b.width * (kind === 'fish' ? .5 : .3 + i * .2)}px;top:${b.top + b.height * (kind === 'fish' ? .41 : .2)}px;animation-delay:${i * .14}s` }, icon(kind)); document.body.append(e); setTimeout(() => e.remove(), 2200); }
+function floatUp(kind) { // hearts, or his fish, over the spot where he is standing
+  if (!buddy || bub.hidden) return; const b = bub.firstChild.getBoundingClientRect(); if (kind !== 'fish') return burst(kind, b, lessMotion.matches);
+  const e = h('span', { class: 'float fish', 'aria-hidden': 'true', style: `left:${b.left + b.width * .5}px;top:${b.top + b.height * .41}px` }, icon('fish')); document.body.append(e); setTimeout(() => e.remove(), 2200);
 }
 // Where his answer to being cared for goes: his panel, his stats page, or nowhere
 let statSaid = ''; // kept so a refresh of the page doesn't swallow it
@@ -369,8 +374,8 @@ function newHeart() { // said in his panel if it is open, so the message never c
 function tend(kind) {
   const wasFull = kind === 'feed' && S.isFull(S.hungerNow(hunger)); if (kind === 'feed' && !wasFull) { hunger = S.feedHunger(hunger); save('hunger', hunger); }
   const r = gain(kind), m = kind === 'feed' ? 'talk' : kind === 'pat' ? 'rub' : Math.random() < .5 ? 'jump' : 'cheer'; hush(); clearTimeout(careT); owed ||= r.grew;
-  if (kind === 'feed') floatUp('fish'); else if (r.counted) floatUp('heart');
-  act(m); careT = setTimeout(() => { if (kind === 'feed') { if (buddy?.move === 'talk') buddy.rest(); roam?.busy(0); if (r.counted && !owed) floatUp('heart'); } if (owed) newHeart(); }, { feed: 1900, pat: 3400, play: 900 }[kind]);
+  if (kind === 'feed') floatUp('fish'); else floatUp(r.counted ? kind : 'little');
+  act(m); careT = setTimeout(() => { if (kind === 'feed') { if (buddy?.move === 'talk') buddy.rest(); roam?.busy(0); if (!owed) floatUp(r.counted ? 'feed' : 'little'); } if (owed) newHeart(); }, { feed: 1900, pat: 3400, play: 900 }[kind]);
   const list = wasFull ? 'full' : kind; tellCare(J.fresh(J.CARE_LINES[list], list));
 }
 // Stroking him from side to side is a pat. A plain tap still opens his panel.
@@ -404,7 +409,7 @@ function treat(sec, row) {
 function peek(i) {
   hush(); const nth = '#stats .box:not(:disabled)';
   if (i !== game.at) { game.tried.push(i); act('think'); tellCare(T.EMPTY[Math.floor(Math.random() * T.EMPTY.length)]); freshStats(); return $(nth)?.focus({ preventScroll: true }); }
-  const r = T.openPresent(finds, game.day); if (!r.find || !save('finds', r.finds)) return; finds = r.finds; act(Math.random() < .5 ? 'jump' : 'cheer'); floatUp('heart');
+  const r = T.openPresent(finds, game.day); if (!r.find || !save('finds', r.finds)) return; finds = r.finds; act(Math.random() < .5 ? 'jump' : 'cheer'); floatUp('treat');
   tellCare(`You found it! ${r.isNew ? 'It’s' : 'It’s another one:'} ${r.find.name}. ${r.find.line}`); freshStats(); $('#stats .shelf button')?.focus({ preventScroll: true });
 }
 function freshStats() { if (tab === 'stats') $('#stats')?.replaceChildren(...statCards()); }
