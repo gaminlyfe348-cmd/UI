@@ -126,7 +126,7 @@ export function googleCalUrl(t) {
 export function parseCommand(raw, now = new Date()) {
   const s = raw.trim().replace(/[.!?]+$/, ''), low = s.toLowerCase();
   const mv = low.match(/^(?:please |can you |could you )?(dance|wave|jump|spin|cheer|sleep|think)(?: for me| please| around)?$/); if (mv) return { move: mv[1] };
-  const tab = low.match(/^(?:open|show|go to)(?: me)?(?: my| the)? (today|home|calendar|compass|settings)$/); if (tab) return { tab: tab[1] === 'home' ? 'today' : tab[1] };
+  const tab = low.match(/^(?:open|show|go to)(?: me)?(?: my| the)? (today|home|calendar|posts|compass|settings)$/); if (tab) return { tab: tab[1] === 'home' ? 'today' : tab[1] };
   const add = s.match(/^(?:please )?(?:add|remind me to|new task:?)\s+(.+)$/i); if (!add) return null;
   let text = add[1].replace(/^(?:a )?task(?: to|:)?\s+/i, ''), date = keyOf(now), time = '', repeat = 'none', dated = false;
   const take = (re, fn) => { const m = text.match(re); if (m && fn(m) !== false) text = (text.slice(0, m.index) + ' ' + text.slice(m.index + m[0].length)).replace(/\s+/g, ' ').trim(); };

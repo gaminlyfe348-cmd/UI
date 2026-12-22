@@ -6,6 +6,7 @@ Each folder here is a complete copy of the app as it looked at one point. `2-my-
 | --- | --- | --- |
 | `1-original` | First version: sky header that follows the time of day, blue accent, light and dark modes | https://gaminlyfe348-cmd.github.io/UI/uis/1-original/ |
 | `2-my-design` | Dark, warm background, blue accent, phone font, tight corners, black and white 3D cat | https://gaminlyfe348-cmd.github.io/UI/uis/2-my-design/ |
+| `3-with-cattings` | The look before the Posts tab was added: Cattings on all fours in shades, four tabs. Uses the main app's `dict/` | https://gaminlyfe348-cmd.github.io/UI/uis/3-with-cattings/ |
 
 Previews share saved tasks with the main app, because they are on the same site. Add the main app to the Home Screen, not a preview.
 

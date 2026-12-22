@@ -2,6 +2,7 @@ import * as C from './core.js';
 import { reply } from './brain.js';
 import { LOOK, applyLook } from './look.js';
 import { QUOTES, FACTS, PRESETS } from './content.js';
+import * as P from './posts.js';
 
 /* ---------- storage ---------- */
 const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
@@ -11,6 +12,7 @@ let tasks = load('tasks', []);
 let apps = load('apps', IOS ? [{ ...PRESETS[0], url: 'message://' }, ...PRESETS.slice(1, 4), PRESETS.find(p => p.name === 'Apple Weather')] : PRESETS.slice(0, 4));
 let prefs = { unit: 'c', place: { name: 'London', lat: 51.51, lon: -.13 }, ...load('prefs', {}) };
 let weather = load('weather', null), daily = load('daily', {}), uk = load('uk', null);
+let posts = P.cleanPosts(load('posts', null)), postDay = Math.max(0, P.planDay(posts.start, C.keyOf(new Date())));
 let tab = 'today', sel = C.keyOf(new Date()), month = sel.slice(0, 7), shift = { q: 0, h: 0 }, weatherError = '';
 
 let look = applyLook(LOOK);
@@ -41,6 +43,7 @@ const ICONS = {
   play: '<circle cx="12" cy="12" r="9"/><path d="M10 8.500l5.500 3.500-5.500 3.500z"/>', link: '<path d="M10 14a4 4 0 0 0 6 .4l3-3a4 4 0 0 0-5.700-5.700L12 7M14 10a4 4 0 0 0-6-.4l-3 3a4 4 0 0 0 5.700 5.700L12 17"/>',
   home: '<path d="M4 11l8-7 8 7v9h-5.500v-6h-5v6H4z"/>', cal: '<rect x="3.500" y="5" width="17" height="15.500" rx="2.500"/><path d="M3.500 10h17M8 2.800V6M16 2.800V6"/>',
   compass: '<circle cx="12" cy="12" r="9"/><path d="M15.500 8.500l-2 5-5 2 2-5z"/>', gear: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',
+  film: '<rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M10 9l5 3-5 3z"/>',
   plus: '<path d="M12 5v14M5 12h14"/>', check: '<path d="M5 12.500l4.500 4.500L19 7.500"/>', left: '<path d="M14.500 5l-7 7 7 7"/>', right: '<path d="M9.500 5l7 7-7 7"/>',
 };
 function icon(n) { const s = document.createElement('span'); s.innerHTML = `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${ICONS[n] || ICONS.link}</svg>`; return s.firstChild; }
@@ -155,6 +158,11 @@ function today() {
   const warn = uk && Date.now() - uk.at < 108e5 ? uk.warnings : [];
   if (warn.length) out.push(h('section', { class: 'sec' }, warn.slice(0, 4).map(a => h('a', { class: 'alert', href: C.safeUrl(a.url), target: '_blank', rel: 'noopener' }, h('b', {}, a.title), h('span', { class: 'small' }, a.text)))));
   S.tasks = sec(list.length ? (left ? `${left} to do today` : 'All done today') : 'Today', btn('Add task', () => taskSheet()), taskList(key, 'Nothing planned. Add a task and it will show up here.', C.overdue(tasks, key)));
+  const pd = P.planDay(posts.start, key);
+  if (pd >= 0) {
+    const all = P.POSTS[pd].map(postOf), next = all.find(p => !p.done);
+    S.posts = sec('GTA 6 posts', btn('Open', () => { postDay = pd; go('posts'); }), h('div', { class: 'card pad' }, h('b', {}, `${all.filter(p => p.done).length} of ${all.length} posted today`), h('p', { class: 'small soft' }, next ? 'Next: ' + P.plainLabel(next.label) : 'Everything is posted.')));
+  }
   S.apps = sec('Apps', btn('Edit', () => go('settings')), appGrid());
   S.quote = sec('Thought for today', btn('Another', () => { shift.q++; redraw(); }), h('blockquote', {}, q.text), h('p', { class: 'by' }, q.by));
   S.history = sec(live ? 'On this day' : 'From history', btn('Another', () => { shift.h++; redraw(); }), h('div', { class: 'card pad' }, h('div', { class: 'fact' }, h('b', { class: 'num' }, f.year < 0 ? `${-f.year} BC` : String(f.year)), h('p', {}, f.text, f.url && [' ', h('a', { href: f.url, target: '_blank', rel: 'noopener' }, 'Read more')]))));
@@ -181,6 +189,45 @@ function calendar() {
     })),
     h('section', { class: 'sec' }, h('div', { class: 'head' }, h('h2', {}, fmtDay(sel))), taskList(sel, 'Nothing planned for this day.')),
     h('button', { class: 'fab', 'aria-label': 'Add task on ' + fmtDay(sel), onclick: () => taskSheet(null, sel) }, icon('plus'))];
+}
+
+/* ---------- posts ---------- */
+const postOf = p => ({ ...p, ...posts.items[p.id] });
+function setPost(id, patch) {
+  const o = { ...posts.items[id], ...patch }; for (const k in o) if (o[k] == null || o[k] === false) delete o[k];
+  posts.items = { ...posts.items, [id]: o }; save('posts', posts); redraw();
+}
+const labelOf = p => p.kind === 'L' ? p.label : p.label.split('*').map((s, i) => i % 2 ? h('em', {}, s) : s);
+function postRow(p) {
+  const [kind, , length] = P.KINDS[p.kind];
+  return h('div', { class: 'task post' + (p.done ? ' done' : '') },
+    h('button', { class: 'check', role: 'checkbox', 'aria-checked': String(!!p.done), 'aria-label': 'Posted: ' + P.plainLabel(p.label), onclick: () => setPost(p.id, { done: !p.done }) }, h('i', {}, icon('check'))),
+    h('div', { class: 'body' }, h('b', {}, labelOf(p)), h('p', {}, p.film), h('p', { class: 'small soft' }, [kind, length, p.fromLong && 'cut from today’s long video'].filter(Boolean).join(' · ')),
+      h('button', { class: 'link', onclick: () => copyPost(p) }, 'Copy title and tags'), h('button', { class: 'link', onclick: () => postSheet(p) }, 'Edit')));
+}
+async function copyPost(p) { const t = P.postCopy(p); try { await navigator.clipboard.writeText(t); toast('Copied'); } catch { toast(t, 12000); } }
+function postSheet(p) {
+  const film = h('textarea', { name: 'film', rows: 4, maxlength: 600 }); film.value = p.film;
+  open(p.kind === 'L' ? 'Edit long video' : 'Edit Short', h('form', { onsubmit: e => {
+    e.preventDefault(); const d = Object.fromEntries(new FormData(e.target)); if (!d.label.trim()) return toast('Enter a title.');
+    sheet.close(); setPost(p.id, { label: d.label.trim(), film: d.film.trim() }); toast('Idea saved');
+  } }, field(p.kind === 'L' ? 'Title' : 'Label (put *stars* round the blue word)', 'label', { required: true, maxlength: 100, value: p.label, autocomplete: 'off' }), h('label', {}, 'What to record', film), h('button', { class: 'btn' }, 'Save'),
+    h('button', { class: 'btn alt', type: 'button', onclick: () => { sheet.close(); setPost(p.id, { label: null, film: null }); toast('Original idea restored'); } }, 'Restore the original')));
+}
+function startSheet() {
+  open('Start date', h('form', { onsubmit: e => {
+    e.preventDefault(); const start = new FormData(e.target).get('start'); if (!start) return;
+    posts = { ...posts, start }; save('posts', posts); postDay = Math.max(0, P.planDay(start, C.keyOf(new Date()))); sheet.close(); redraw();
+  } }, field('Day 1 is on', 'start', { type: 'date', required: true, value: posts.start }), h('button', { class: 'btn' }, 'Save')));
+}
+function postsTab() {
+  const list = P.POSTS[postDay].map(postOf), n = a => a.filter(p => p.done).length, all = P.POSTS.flat().map(postOf), key = C.addDays(posts.start, postDay);
+  const move = d => { postDay += d; redraw(); scrollTo(0, 0); };
+  return [h('header', { class: 'title' }, h('h1', {}, `Day ${postDay + 1} of ${P.POSTS.length}`), h('div', { style: 'display:flex' }, h('button', { class: 'sq', 'aria-label': 'Previous day', disabled: postDay === 0, onclick: () => move(-1) }, icon('left')), h('button', { class: 'sq', 'aria-label': 'Next day', disabled: postDay === P.POSTS.length - 1, onclick: () => move(1) }, icon('right')))),
+    h('div', { class: 'postsum' }, h('p', { class: 'soft' }, `${fmtDay(key)}. ${n(list)} of ${list.length} posted, ${n(all)} of ${all.length} overall.`), h('progress', { max: list.length, value: String(n(list)), 'aria-label': 'Posted this day' })),
+    h('section', { class: 'sec' }, h('div', { class: 'head' }, h('h2', {}, 'Long video')), h('div', { class: 'card' }, postRow(list[0]))),
+    h('section', { class: 'sec' }, h('div', { class: 'head' }, h('h2', {}, '10 Shorts')), h('div', { class: 'card' }, list.slice(1).map(postRow))),
+    h('section', { class: 'sec' }, h('div', { class: 'head' }, h('h2', {}, 'Before you upload'), h('button', { class: 'link', onclick: startSheet }, 'Start date')), h('ul', { class: 'card rules' }, P.POST_RULES.map(r => h('li', {}, r))))];
 }
 
 /* ---------- compass ---------- */
@@ -217,7 +264,7 @@ function settings() {
     sec('Reminders', h('div', { class: 'card' }, row('Notifications while Ui is open', perm === 'granted' ? 'On' : perm === 'default' ? btn('Turn on', askNotify) : h('span', { class: 'soft' }, perm === 'denied' ? 'Blocked' : 'Unavailable'))), h('p', { class: 'small soft', style: 'margin-top:8px' }, 'To be alerted when Ui is closed, open a task and add it to your phone’s calendar.')),
     look.buddy && sec('Cattings', h('div', { class: 'card' }, row('Wander around the screen', btn(prefs.wander === false ? 'Off' : 'On', () => { prefs.wander = prefs.wander === false; save('prefs', prefs); redraw(); })))),
     sec('App shortcuts', h('div', { class: 'card' }, apps.map((a, i) => row(a.name, i > 0 && btn('Move up', () => { [apps[i - 1], apps[i]] = [apps[i], apps[i - 1]]; save('apps', apps); redraw(); }), btn('Edit', () => appSheet(i)))), row('', btn('Add an app', () => appSheet())))),
-    sec('Backup', h('div', { class: 'stack' }, h('p', { class: 'small soft' }, 'Your tasks are stored only on this phone. Save a copy now and then.'), h('button', { class: 'btn alt', onclick: () => share(new File([JSON.stringify({ daybook: 1, tasks, apps }, null, 1)], 'ui-backup.json', { type: 'application/json' })) }, 'Save a backup'), h('button', { class: 'btn alt', onclick: restore }, 'Restore a backup'))),
+    sec('Backup', h('div', { class: 'stack' }, h('p', { class: 'small soft' }, 'Your tasks are stored only on this phone. Save a copy now and then.'), h('button', { class: 'btn alt', onclick: () => share(new File([JSON.stringify({ daybook: 1, tasks, apps, posts }, null, 1)], 'ui-backup.json', { type: 'application/json' })) }, 'Save a backup'), h('button', { class: 'btn alt', onclick: restore }, 'Restore a backup'))),
     h('p', { class: 'sec small soft' }, 'Cattings answers from the WordNet dictionary and Wikipedia. Ask Claude opens claude.ai with your own account. Forecasts use the Met Office model through Open-Meteo. Weather warnings by the Met Office, news by BBC News, history from Wikipedia.')];
 }
 async function askNotify() { const p = await Notification.requestPermission(); toast(p === 'granted' ? 'Notifications are on' : 'Notifications are off'); redraw(); }
@@ -232,6 +279,7 @@ function restore() {
       const inc = j.tasks.map(cleanTask).filter(Boolean), ids = new Set(inc.map(t => t.id));
       tasks = [...tasks.filter(t => !ids.has(t.id)), ...inc]; save('tasks', tasks);
       if (Array.isArray(j.apps)) { apps = j.apps.filter(a => a?.name && C.safeUrl(a.url)).map(a => ({ name: String(a.name), url: a.url, icon: ICONS[a.icon] ? a.icon : undefined })); save('apps', apps); }
+      if (j.posts) { posts = P.cleanPosts(j.posts); save('posts', posts); }
       redraw(); toast(`Restored ${inc.length} task${inc.length === 1 ? '' : 's'}`);
     } catch { toast('That file isn’t a Ui backup.'); }
   };
@@ -352,7 +400,7 @@ addEventListener('keydown', e => { if (e.key === 'Escape' && !talk.hidden) { clo
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => dressBuddy());
 
 /* ---------- shell ---------- */
-const TABS = [['today', 'Today', 'home', today], ['calendar', 'Calendar', 'cal', calendar], ['compass', 'Compass', 'compass', compass], ['settings', 'Settings', 'gear', settings]];
+const TABS = [['today', 'Today', 'home', today], ['calendar', 'Calendar', 'cal', calendar], ['posts', 'Posts', 'film', postsTab], ['compass', 'Compass', 'compass', compass], ['settings', 'Settings', 'gear', settings]];
 function redraw() {
   const y = scrollY, x = $('.hours')?.scrollLeft; $('#view').replaceChildren(...TABS.find(t => t[0] === tab)[3]().filter(Boolean)); scrollTo(0, y); if (x) $('.hours')?.scrollTo(x, 0);
   $('#tabs').replaceChildren(...TABS.map(([id, name, ic]) => h('button', { 'aria-current': id === tab ? 'page' : null, onclick: () => go(id) }, icon(ic), name)));
@@ -376,7 +424,7 @@ function tick() {
 }
 addEventListener('look', e => { look = applyLook(e.detail); redraw(); dressBuddy(); });
 addEventListener('buddy', e => act(e.detail));
-if (location.hash === '#calendar' || location.hash === '#compass') tab = location.hash.slice(1);
+if (['#calendar', '#posts', '#compass'].includes(location.hash)) tab = location.hash.slice(1);
 redraw(); tick(); setInterval(tick, 1000); refreshDaily(); refreshWeather(true);
 if (location.hash === '#new') taskSheet();
 startBuddy().then(() => { if (location.hash === '#cattings') openTalk(); });

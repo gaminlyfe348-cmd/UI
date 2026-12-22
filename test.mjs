@@ -24,6 +24,14 @@ test('links, heading, sun, daily pick', () => {
   assert(Math.abs(C.sunHeight(7, 7, 17)) < 1e-9); assert(C.sunHeight(12, 7, 17) > 0);
   assert.equal(C.dailyIndex('2026-01-01', 37), C.dailyIndex('2026-01-01', 37)); assert(new Set(Array.from({ length: 30 }, (_, i) => C.dailyIndex(C.addDays('2026-01-01', i), 37))).size > 15);
 });
+test('posting plan', async () => {
+  const P = await import('./posts.js'), all = P.POSTS.flat();
+  assert.equal(P.POSTS.length, 30); assert(P.POSTS.every(d => d.length === 11 && d[0].kind === 'L' && d.slice(1).every(p => p.kind !== 'L')));
+  assert.equal(new Set(all.map(p => p.id)).size, 330); assert.equal(new Set(all.map(p => P.plainLabel(p.label).toLowerCase())).size, 330);
+  assert(all.every(p => p.label && p.film && P.postTitle(p).length <= 60 && !P.postTitle(p).includes('*')));
+  assert.equal(P.planDay('2026-12-23', '2026-12-22'), -1); assert.equal(P.planDay('2026-12-23', '2026-12-23'), 0); assert.equal(P.planDay('2026-12-23', '2027-01-21'), 29); assert.equal(P.planDay('2026-12-23', '2027-01-22'), -1);
+  assert.deepEqual(P.cleanPosts({ start: 'x', items: { 'd1-1': { done: true, x: 1 }, nope: { done: true }, 'd1-2': { label: 5 } } }), { start: P.POSTS_START, items: { 'd1-1': { done: true } } });
+});
 test('any accent stays readable', async () => {
   const { LOOK, lookCSS, contrast } = await import('./look.js');
   for (const accent of ['#ffff00', '#000000', '#ffffff', '#1c5f96', '#ff5a5f']) for (const ground of ['cool', 'white', 'warm', 'tint']) for (const mode of ['light', 'dark']) {

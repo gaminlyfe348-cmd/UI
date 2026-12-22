@@ -109,3 +109,6 @@ input,select,textarea{width:100%;min-width:0;min-height:48px;font-size:16px;font
 @media(max-height:600px){#talk{bottom:calc(74px + env(safe-area-inset-bottom));max-height:calc(100dvh - 90px);overflow:auto}}
 .place{display:flex;align-items:center;gap:5px;min-height:44px;font-size:14px;font-weight:600;margin:-4px 0 -8px;text-align:left}.place svg.i{width:18px;height:18px}
 .alert{color:inherit;text-decoration:none}
+.post .body b{font-size:18px;font-weight:650}.post em{font-style:normal;color:var(--accent)}.post .body p{margin-top:3px}.post .link{margin-right:16px}.done em{color:inherit}
+.postsum{padding:4px 20px 0}.postsum progress{width:100%;height:8px;margin-top:10px;appearance:none;border:0;border-radius:4px;background:var(--line);overflow:hidden}.postsum progress::-webkit-progress-bar{background:var(--line)}.postsum progress::-webkit-progress-value{background:var(--accent)}.postsum progress::-moz-progress-bar{background:var(--accent)}
+.sq:disabled{opacity:.35}.rules{margin:0;padding:14px 16px 14px 34px}.rules li+li{margin-top:8px}
