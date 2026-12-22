@@ -253,7 +253,7 @@ function settings() {
     !standalone && sec('Put Ui on your Home Screen', h('p', { class: 'card pad' }, IOS ? 'In Safari, tap Share, then Add to Home Screen.' : 'Open your browser’s menu, then tap Add to Home screen or Install app.')),
     sec('Weather', h('div', { class: 'card' }, row(prefs.place?.name || 'No place chosen', btn('Change', placeSheet)), row('Temperature', btn(prefs.unit === 'f' ? 'Fahrenheit' : 'Celsius', () => { prefs.unit = prefs.unit === 'f' ? 'c' : 'f'; save('prefs', prefs); redraw(); })))),
     sec('Reminders', h('div', { class: 'card' }, row('Notifications while Ui is open', perm === 'granted' ? 'On' : perm === 'default' ? btn('Turn on', askNotify) : h('span', { class: 'soft' }, perm === 'denied' ? 'Blocked' : 'Unavailable'))), h('p', { class: 'small soft', style: 'margin-top:8px' }, 'To be alerted when Ui is closed, open a task and add it to your phone’s calendar.')),
-    look.buddy && sec('Cattings', h('div', { class: 'card' }, row('Wander around the screen', btn(prefs.wander === false ? 'Off' : 'On', () => { prefs.wander = prefs.wander === false; save('prefs', prefs); redraw(); })))),
+    look.buddy && sec('Cattings', h('div', { class: 'card' }, row('Walk around by himself', btn(wanders() ? 'On' : 'Off', () => { prefs.wander = !wanders(); save('prefs', prefs); dressBuddy(); redraw(); })), prefs.wander === undefined && lessMotion.matches && h('p', { class: 'pad small soft' }, 'Off because your phone has Reduce Motion on. Turn it on here to let him walk anyway.'))),
     sec('App shortcuts', h('div', { class: 'card' }, apps.map((a, i) => row(a.name, i > 0 && btn('Move up', () => { [apps[i - 1], apps[i]] = [apps[i], apps[i - 1]]; save('apps', apps); redraw(); }), btn('Edit', () => appSheet(i)))), row('', btn('Add an app', () => appSheet())))),
     sec('Backup', h('div', { class: 'stack' }, h('p', { class: 'small soft' }, 'Your tasks are stored only on this phone. Save a copy now and then.'), h('button', { class: 'btn alt', onclick: () => share(new File([JSON.stringify({ daybook: 1, tasks, apps, posts }, null, 1)], 'ui-backup.json', { type: 'application/json' })) }, 'Save a backup'), h('button', { class: 'btn alt', onclick: restore }, 'Restore a backup'))),
     h('p', { class: 'sec small soft' }, 'Cattings answers from the WordNet dictionary and Wikipedia. Ask Claude opens claude.ai with your own account. Forecasts use the Met Office model through Open-Meteo. Weather warnings by the Met Office, news by BBC News, history from Wikipedia.')];
@@ -326,6 +326,8 @@ function placeSheet() {
 
 /* ---------- the 3D helper ---------- */
 let buddy = null, roam = null, stageT;
+// Walking by himself: the owner's own choice wins. Until they choose, it follows the phone's Reduce Motion setting.
+const lessMotion = matchMedia('(prefers-reduced-motion: reduce)'), wanders = () => prefs.wander ?? !lessMotion.matches;
 const isNight = () => { const n = new Date(), u = sunTimes(n); return C.phaseOf(n, u.r, u.s) === 'night'; };
 const talk = h('section', { id: 'talk', hidden: true, 'aria-label': 'Cattings' }), bub = h('button', { id: 'buddy', 'aria-label': 'Talk to Cattings', 'aria-expanded': 'false', onclick: () => { if (talk.hidden) { openTalk(); act('wave'); } else closeTalk(); } }, h('canvas', { width: 260, height: 300 }));
 function closeTalk() { if (!talk.hidden) hush(); talk.hidden = true; bub.setAttribute('aria-expanded', 'false'); }
@@ -383,11 +385,11 @@ function act(m) {
 }
 function praise() { const k = C.keyOf(new Date()); act(C.tasksOn(tasks, k).every(t => C.isDone(t, k)) ? 'dance' : 'cheer'); }
 function placeBuddy() { bub.hidden = !look.buddy || (tab !== 'today' && tab !== 'calendar'); bub.classList.toggle('up', tab === 'calendar'); document.body.classList.toggle('has-buddy', !bub.hidden); closeTalk(); roam?.home(); buddy?.run(); }
-function dressBuddy() { buddy?.set({ night: isNight() }); if (bub.hidden === !!look.buddy) placeBuddy(); }
+function dressBuddy() { buddy?.set({ night: isNight(), lively: prefs.wander === true }); bub.classList.toggle('lively', prefs.wander === true); if (bub.hidden === !!look.buddy) placeBuddy(); }
 async function startBuddy() {
   document.body.append(talk, bub); placeBuddy(); const plain = () => { buddy = null; bub.classList.remove('stage'); bub.classList.add('plain'); bub.replaceChildren(icon('chat')); };
   try { const { createAvatar } = await import('./cat/cat.js'); buddy = createAvatar(bub.firstChild, { onlost: plain }); dressBuddy(); if (!bub.hidden) buddy.play('wave');
-    const { createRoam } = await import('./roam.js'); roam = createRoam(bub, buddy, () => prefs.wander !== false && !bub.hidden && talk.hidden && !sheet.open && !bub.classList.contains('stage')); } catch { plain(); }
+    const { createRoam } = await import('./roam.js'); roam = createRoam(bub, buddy, () => wanders() && !bub.hidden && talk.hidden && !sheet.open && !bub.classList.contains('stage'), () => prefs.wander === true); } catch { plain(); }
 }
 addEventListener('keydown', e => { if (e.key === 'Escape' && !talk.hidden) { closeTalk(); bub.focus(); } });
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => dressBuddy());

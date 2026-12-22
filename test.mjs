@@ -92,3 +92,11 @@ test('Cattings puts safety first, sums in words, and follows on', async () => {
   const first = await reply('weather', ctx); assert.match((await reply('what about tomorrow?', { ...ctx, last: first })).say, /Tomorrow in London/);
   const joke = await reply('tell me a joke', ctx); let n = 0; const again = await reply('another one', { ...ctx, rnd: () => (n++ % 6) / 6, last: joke }); assert.notEqual(again.say, joke.say); assert.equal(again.move, 'cheer');
 });
+test('Cattings strolls by himself', async () => {
+  const { plan } = await import('./roam.js'), state = { still: 0, legs: 0, act: '', inWay: false }; let strolls = 0, last = '';
+  for (let i = 0; i < 2000; i++) {
+    const p = plan(state); if (p.legs) { strolls++; assert(p.legs <= 3 && p.speed >= 46 && p.speed <= 68); state.still = 0; state.legs += p.legs; continue; }
+    assert.equal(state.still, 0, 'he walks between small things'); assert.notEqual(p.act, last); if (p.act === 'sleep') { assert(state.legs > 5); state.legs = 0; } state.still++; last = state.act = p.act;
+  }
+  assert(strolls > 1400, String(strolls)); assert(plan({ ...state, inWay: true, still: 0 }).legs, 'he moves off anything people tap');
+});

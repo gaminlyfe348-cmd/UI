@@ -158,9 +158,10 @@ float hair(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3. - 2. * f);
     });
   }
 
-  const calm = matchMedia('(prefers-reduced-motion: reduce)'), cur = { ...REST };
+  // He keeps still when the phone asks for less motion, unless the owner has switched his walking on himself (set({ lively: true }))
+  let lively = false; const less = matchMedia('(prefers-reduced-motion: reduce)'), calm = { get matches() { return less.matches && !lively; } }, cur = { ...REST };
   let move = 'idle', began = 0, last = 0, raf = 0, dead = false, gone = 0;
-  const set = () => draw(performance.now()), turn = () => { cur.ry %= PI * 2; if (cur.ry > PI) cur.ry -= PI * 2; if (cur.ry < -PI) cur.ry += PI * 2; };
+  const set = o => { if (o && 'lively' in o) { lively = !!o.lively; run(); } draw(performance.now()); }, turn = () => { cur.ry %= PI * 2; if (cur.ry > PI) cur.ry -= PI * 2; if (cur.ry < -PI) cur.ry += PI * 2; };
   function draw(ms) {
     const t = ms / 1000; if (move !== 'idle' && t - began > MOVES[move]) { move = 'idle'; began = t; turn(); }
     const want = { ...REST, ...(calm.matches ? (move === 'idle' ? {} : POSE[move](.35)) : POSE[move](t - began)) }, k = calm.matches ? 1 : 1 - Math.exp(-13.4 * max(0, t - last)); last = t; // the same glide at any frame rate
@@ -182,5 +183,5 @@ float hair(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3. - 2. * f);
   canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); dead = true; clearTimeout(gone); gone = setTimeout(giveUp, 4000); });
   canvas.addEventListener('webglcontextrestored', () => { clearTimeout(gone); dead = false; run(); });
   set(); run();
-  return { set, run, rest() { if (move === 'walk' || move === 'talk') { move = 'idle'; began = performance.now() / 1000; run(); } }, walk(a, v = 2.7) { heading = a; pace = v; move = 'walk'; began = performance.now() / 1000; run(); }, play(m) { if (!MOVES[m]) return 0; move = m; began = performance.now() / 1000; turn(); run(); return MOVES[m] * 1000; }, get move() { return move; } };
+  return { set, run, rest() { if (move === 'walk' || move === 'talk') { move = 'idle'; began = performance.now() / 1000; run(); } }, walk(a, v = 2.7) { heading = a; pace = v; if (move !== 'walk') { move = 'walk'; began = performance.now() / 1000; } run(); }, play(m) { if (!MOVES[m]) return 0; move = m; began = performance.now() / 1000; turn(); run(); return MOVES[m] * 1000; }, get move() { return move; } };
 }
