@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { readFile } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
 import * as C from './core.js';
 const T = o => ({ id: 'a', title: 'x', date: '2026-01-31', time: '', repeat: 'none', lead: '0', done: [], ...o });
 test('repeats', () => {
@@ -99,4 +101,48 @@ test('Cattings strolls by himself', async () => {
     assert.equal(state.still, 0, 'he walks between small things'); assert.notEqual(p.act, last); if (p.act === 'sleep') { assert(state.legs > 5); state.legs = 0; } state.still++; last = state.act = p.act;
   }
   assert(strolls > 1400, String(strolls)); assert(plan({ ...state, inWay: true, still: 0 }).legs, 'he moves off anything people tap');
+});
+
+// ---- Opening on a weak signal ----
+// Runs the real sw.js with a pretend phone, so a stalled connection can be tested.
+async function worker({ saved = [], net }) {
+  const on = {}, store = new Map(saved.map(p => [p, new Response('saved ' + p)])), base = 'https://x.test/UI/';
+  const path = r => new URL(r.url ?? r, base).pathname.replace('/UI/', '') || './';
+  const cache = { match: async r => store.get(path(r))?.clone(), put: async (r, v) => { store.set(path(r), v); }, addAll: async () => {} };
+  const self = { addEventListener: (n, f) => { on[n] = f; }, skipWaiting() {}, clients: { claim() {} } };
+  const req = class { constructor(u) { this.url = new URL(u, base).href; } };
+  new Function('self', 'caches', 'fetch', 'location', 'Request', await readFile(new URL('sw.js', import.meta.url), 'utf8'))(self, { open: async () => cache, keys: async () => [], delete: async () => true }, net, new URL(base), req);
+  const open = async (p, mode = 'no-cors') => {
+    let answer; const jobs = [];
+    on.fetch({ request: { method: 'GET', url: new URL(p, base).href, mode }, respondWith: a => { answer = a; }, waitUntil: j => jobs.push(j) });
+    const r = await Promise.race([answer, new Promise(ok => setTimeout(ok, 300, null))]);
+    await Promise.all(jobs); return r && r.text();
+  };
+  return { open, store };
+}
+const stall = () => new Promise(() => {});
+test('opens from the saved copy when the connection stalls', async () => {
+  const w = await worker({ saved: ['./', 'index.html', 'app.js'], net: stall });
+  assert.equal(await w.open('./', 'navigate'), 'saved ./');
+  assert.equal(await w.open('app.js'), 'saved app.js');
+});
+test('a file that is not saved yet comes from the network and is then kept', async () => {
+  const w = await worker({ net: async () => new Response('fresh') });
+  assert.equal(await w.open('dict/a.json'), 'fresh');
+  assert.ok(w.store.has('dict/a.json'));
+});
+test('an error page is never saved', async () => {
+  const w = await worker({ net: async () => new Response('no', { status: 500 }) });
+  await w.open('dict/a.json');
+  assert.ok(!w.store.has('dict/a.json'));
+});
+// The phone uses its saved copy until sw.js changes, so a changed file without a new name would never arrive.
+test('sw.js was updated for every changed file', async () => {
+  const sw = await readFile(new URL('sw.js', import.meta.url), 'utf8'), list = JSON.parse(sw.match(/const SHELL = (\[.*?\]);/s)[1].replaceAll("'", '"'));
+  const sum = createHash('sha256');
+  for (const f of list) sum.update(f).update(await readFile(new URL(f === './' ? 'index.html' : f, import.meta.url)));
+  const now = sum.digest('hex').slice(0, 12);
+  assert.equal(sw.match(/const FILES = '(\w+)'/)?.[1], now, `A served file changed. In sw.js, raise the CACHE number and set FILES to '${now}'`);
+  for (const f of list.filter(f => f.endsWith('.js'))) for (const [, i] of (await readFile(new URL(f, import.meta.url), 'utf8')).matchAll(/(?:^import .*? from |import\()'(\.[^']+)'/gm))
+    assert(list.includes(new URL(i, 'http://x/' + f).pathname.slice(1)), `${f} needs ${i}, which is not in SHELL`);
 });

@@ -426,4 +426,8 @@ startBuddy().then(() => { if (location.hash === '#cattings') openTalk(); });
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { minute = -1; tick(); refreshDaily(); } });
 addEventListener('online', () => { refreshWeather(true); refreshDaily(); });
 navigator.storage?.persist?.();
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+// The app opens from its saved copy, so ask for a newer version each time it is opened or looked at again.
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').then(r => {
+  const check = () => { if (!document.hidden && navigator.onLine) r.update().catch(() => {}); };
+  check(); document.addEventListener('visibilitychange', check);
+}).catch(() => {});
