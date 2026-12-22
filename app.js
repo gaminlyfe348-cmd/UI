@@ -1,0 +1,308 @@
+import * as C from './core.js';
+import { QUOTES, FACTS, PRESETS } from './content.js';
+
+/* ---------- storage ---------- */
+const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const load = (k, d) => { try { return JSON.parse(localStorage.getItem('daybook.' + k)) ?? d; } catch { return d; } };
+const save = (k, v) => { try { localStorage.setItem('daybook.' + k, JSON.stringify(v)); return true; } catch { toast('Couldn’t save: this browser’s storage is full or turned off.'); return false; } };
+let tasks = load('tasks', []);
+let apps = load('apps', PRESETS.slice(0, 4).map((p, i) => i === 0 && IOS ? { ...p, url: 'message://' } : p));
+let prefs = { unit: /^en-(US|LR|KY|BS)/.test(navigator.language) ? 'f' : 'c', place: null, ...load('prefs', {}) };
+let weather = load('weather', null), daily = load('daily', {}), alerts = [];
+let tab = 'today', sel = C.keyOf(new Date()), month = sel.slice(0, 7), shift = { q: 0, h: 0 }, weatherError = '';
+
+/* ---------- helpers ---------- */
+const $ = s => document.querySelector(s);
+function h(tag, props = {}, ...kids) { // text is always set as text, never parsed as HTML
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(props)) {
+    if (v == null || v === false) continue;
+    if (k.startsWith('on')) el.addEventListener(k.slice(2), v); else if (k === 'class') el.className = v; else el.setAttribute(k, v === true ? '' : v);
+  }
+  el.append(...kids.flat().filter(x => x != null && x !== false)); return el;
+}
+const ICONS = {
+  sun: '<circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.5 1.5M17.2 17.2l1.5 1.5M5.3 18.7l1.5-1.5M17.2 6.8l1.5-1.5"/>',
+  moon: '<path d="M19.5 14.3A8 8 0 0 1 9.7 4.5a8 8 0 1 0 9.8 9.8z"/>',
+  part: '<path d="M8 6.2A4 4 0 0 1 15 8M10 2v1.4M4.6 4.6l1 1M16.4 4.6l-1 1"/><path d="M7 20a4 4 0 0 1 .3-8 5.5 5.5 0 0 1 10.5 1.4A3.4 3.4 0 0 1 17.5 20z"/>',
+  cloud: '<path d="M7 18.5a4.3 4.3 0 0 1 .3-8.6 5.8 5.8 0 0 1 11 1.5 3.6 3.6 0 0 1-.4 7.1z"/>',
+  rain: '<path d="M7 15a4 4 0 0 1 .3-8 5.6 5.6 0 0 1 10.6 1.5A3.4 3.4 0 0 1 17.5 15M8.5 18l-1 3M12.5 17l-1 3M16.5 18l-1 3"/>',
+  snow: '<path d="M7 14a4 4 0 0 1 .3-8 5.6 5.6 0 0 1 10.6 1.5A3.4 3.4 0 0 1 17.5 14M8 18h.01M12 17h.01M16 18h.01M10 21h.01M14 21h.01"/>',
+  storm: '<path d="M7 14a4 4 0 0 1 .3-8 5.6 5.6 0 0 1 10.6 1.5A3.4 3.4 0 0 1 17.5 14M13 11l-3 5h4l-3 5"/>',
+  fog: '<path d="M4 8h13M7 12h13M4 16h12M9 20h9"/>',
+  mail: '<rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M4 7.5l8 6 8-6"/>', chat: '<path d="M4 5h16v11H11l-5 4v-4H4z"/>',
+  phone: '<path d="M6 3h3l2 5-2.5 1.6a11 11 0 0 0 5.9 5.9L16 13l5 2v3a3 3 0 0 1-3 3A15 15 0 0 1 3 6a3 3 0 0 1 3-3z"/>',
+  pin: '<path d="M12 21s7-6.3 7-11.5a7 7 0 0 0-14 0C5 14.700 12 21 12 21z"/><circle cx="12" cy="9.500" r="2.500"/>',
+  play: '<circle cx="12" cy="12" r="9"/><path d="M10 8.500l5.500 3.500-5.500 3.500z"/>', link: '<path d="M10 14a4 4 0 0 0 6 .4l3-3a4 4 0 0 0-5.700-5.700L12 7M14 10a4 4 0 0 0-6-.4l-3 3a4 4 0 0 0 5.700 5.700L12 17"/>',
+  home: '<path d="M4 11l8-7 8 7v9h-5.500v-6h-5v6H4z"/>', cal: '<rect x="3.500" y="5" width="17" height="15.500" rx="2.500"/><path d="M3.500 10h17M8 2.800V6M16 2.800V6"/>',
+  compass: '<circle cx="12" cy="12" r="9"/><path d="M15.500 8.500l-2 5-5 2 2-5z"/>', gear: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>', check: '<path d="M5 12.500l4.500 4.500L19 7.500"/>', left: '<path d="M14.500 5l-7 7 7 7"/>', right: '<path d="M9.500 5l7 7-7 7"/>',
+};
+function icon(n) { const s = document.createElement('span'); s.innerHTML = `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${ICONS[n] || ICONS.link}</svg>`; return s.firstChild; }
+let toastT; function toast(m, ms = 4000) { const t = $('#toast'); t.textContent = m; t.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), ms); }
+async function getJSON(url, tries = 2) {
+  let r;
+  try { r = await fetch(url, { signal: AbortSignal.timeout(15000) }); }
+  catch (e) { if (tries > 1 && navigator.onLine) return getJSON(url, tries - 1); throw e; }
+  if (!r.ok) throw new Error('HTTP ' + r.status);
+  return r.json();
+}
+const fmtTime = t => { const [a, b] = t.split(':'); return new Date(2000, 0, 1, a, b).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); };
+const fmtDay = (k, o = { weekday: 'long', month: 'long', day: 'numeric' }) => C.parseKey(k).toLocaleDateString([], o);
+const deg = c => Math.round(prefs.unit === 'f' ? c * 9 / 5 + 32 : c) + '°';
+const wind = k => prefs.unit === 'f' ? Math.round(k * .6214) + ' mph' : Math.round(k) + ' km/h';
+// Times at the chosen place, which may be in another time zone than the phone.
+const placeTime = (unix, o) => new Date((unix + weather.utc_offset_seconds) * 1000).toLocaleTimeString([], { timeZone: 'UTC', ...o });
+
+/* ---------- live data ---------- */
+let busy = false;
+async function refreshWeather(force) {
+  const p = prefs.place;
+  if (!p || busy || (!force && weather && Date.now() - weather.at < 15 * 6e4)) return;
+  busy = true;
+  try {
+    const q = new URLSearchParams({ latitude: p.lat, longitude: p.lon, current: 'temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m,is_day', hourly: 'temperature_2m,weather_code,precipitation_probability,is_day', daily: 'weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset', timezone: 'auto', timeformat: 'unixtime', forecast_days: 7 });
+    const w = await getJSON('https://api.open-meteo.com/v1/forecast?' + q);
+    if (!w.current || !w.daily) throw new Error('Unexpected reply');
+    if (p !== prefs.place) return;
+    weather = { ...w, at: Date.now() }; weatherError = ''; save('weather', weather);
+  } catch { weatherError = 'Couldn’t update the weather.'; }
+  finally { busy = false; }
+  // US National Weather Service. Places outside the US get an error here, which just means no alert service.
+  try { alerts = ((await getJSON(`https://api.weather.gov/alerts/active?point=${p.lat},${p.lon}`)).features || []).map(f => f.properties).slice(0, 4); } catch { alerts = []; }
+  if (p !== prefs.place) refreshWeather(true); else redraw();
+}
+async function refreshDaily() {
+  const key = C.keyOf(new Date()), [, m, d] = key.split('-');
+  if (daily.key !== key) { daily = { key }; shift = { q: 0, h: 0 }; }
+  // News is only published under the current UTC date, which can be ahead of the phone's.
+  const base = 'https://en.wikipedia.org/api/rest_v1/feed/';
+  await Promise.all([
+    daily.events || getJSON(`${base}onthisday/events/${m}/${d}`).then(j => { daily.events = j.events.map(e => ({ year: e.year, text: e.text, url: e.pages?.[0]?.content_urls?.mobile?.page })); }).catch(() => {}),
+    daily.news && Date.now() - daily.newsAt < 36e5 || getJSON(`${base}featured/${new Date().toISOString().slice(0, 10).replace(/-/g, '/')}`).then(j => {
+      daily.news = (j.news || []).slice(0, 5).map(n => ({ text: new DOMParser().parseFromString(n.story || '', 'text/html').body.textContent.trim(), url: n.links?.[0]?.content_urls?.mobile?.page })).filter(n => n.text); daily.newsAt = Date.now();
+    }).catch(() => {}),
+  ]);
+  save('daily', daily); redraw();
+}
+function setPlace(place) { prefs.place = place; weather = null; alerts = []; weatherError = ''; save('prefs', prefs); save('weather', null); redraw(); refreshWeather(true); }
+function locate() {
+  if (!navigator.geolocation) return placeSheet();
+  toast('Finding your location…');
+  navigator.geolocation.getCurrentPosition(
+    // About 1 km precision: enough for a forecast, and all that leaves the phone.
+    p => { toast('Location set'); setPlace({ name: 'Current location', lat: +p.coords.latitude.toFixed(2), lon: +p.coords.longitude.toFixed(2), gps: true }); },
+    () => { toast('Location isn’t available. Search for your city instead.'); placeSheet(); }, { timeout: 12000, maximumAge: 6e5 });
+}
+
+/* ---------- today ---------- */
+function sunTimes(now) {
+  if (weather?.daily?.sunrise) {
+    const i = weather.daily.time.findIndex(t => now / 1000 >= t && now / 1000 < t + 86400), r = weather.daily.sunrise[i], s = weather.daily.sunset[i];
+    if (r && s && s > r) return { r: r * 1000, s: s * 1000, real: true, i };
+  }
+  const d = new Date(now); return { r: d.setHours(6, 30, 0, 0), s: d.setHours(18, 30, 0, 0), real: false, i: -1 };
+}
+function sky() {
+  const now = new Date(), sun = sunTimes(now), phase = C.phaseOf(now, sun.r, sun.s), hr = now.getHours();
+  const hello = hr < 5 ? 'Good night' : hr < 12 ? 'Good morning' : hr < 18 ? 'Good afternoon' : 'Good evening';
+  const parts = new Intl.DateTimeFormat([], { hour: 'numeric', minute: '2-digit' }).formatToParts(now), ap = parts.find(p => p.type === 'dayPeriod')?.value;
+  const el = h('header', { class: 'sky ' + phase },
+    h('div', { class: 'top' },
+      h('div', {}, h('p', { class: 'date' }, hello), h('p', {}, fmtDay(C.keyOf(now))),
+        h('h1', { class: 'clock num' }, parts.filter(p => p.type !== 'dayPeriod').map(p => p.value).join('').trim(), ap && h('small', {}, ap))),
+      weather && h('div', { class: 'now' }, h('b', { class: 'num' }, deg(weather.current.temperature_2m)), h('span', {}, C.weatherOf(weather.current.weather_code)[0]), h('span', {}, 'Feels ' + deg(weather.current.apparent_temperature)))));
+  // The sun's path over 24 hours; the horizontal line is the horizon.
+  const off = weather && sun.real ? weather.utc_offset_seconds * 1000 : -now.getTimezoneOffset() * 6e4, hrs = ms => ((ms + off) % 864e5) / 36e5;
+  const rise = hrs(sun.r), set = hrs(sun.s), y = x => 50 - C.sunHeight(x, rise, set) * 30, t = hrs(+now);
+  let path = ''; for (let i = 0; i <= 96; i++) path += `${i ? 'L' : 'M'}${(i / 96 * 400).toFixed(1)} ${y(i / 4).toFixed(1)}`;
+  const up = y(t) <= 50, wrap = h('div');
+  wrap.innerHTML = `<svg class="arc" viewBox="0 0 400 100" preserveAspectRatio="none" aria-hidden="true"><path d="${path}" fill="none" stroke="#fff" stroke-opacity=".55" stroke-width="1.500" vector-effect="non-scaling-stroke"/><path d="M0 50H400" stroke="#fff" stroke-opacity=".35" vector-effect="non-scaling-stroke"/><path d="M${t / 24 * 400} ${y(t)}h.01" stroke="${up ? '#f4b740' : '#dfe8f5'}" stroke-width="${up ? 20 : 13}" stroke-linecap="round" vector-effect="non-scaling-stroke"/></svg>`;
+  el.append(wrap.firstChild);
+  if (weather) {
+    if (sun.real) el.append(h('div', { class: 'sunline num' }, h('span', {}, 'Sunrise ' + placeTime(sun.r / 1000, { hour: 'numeric', minute: '2-digit' })), h('span', {}, 'Sunset ' + placeTime(sun.s / 1000, { hour: 'numeric', minute: '2-digit' }))));
+    const H = weather.hourly, from = H.time.findIndex(x => x * 1000 > now - 36e5);
+    if (from >= 0) el.append(h('div', { class: 'hours num', tabindex: 0, 'aria-label': 'Next 12 hours' }, H.time.slice(from, from + 12).map((x, j) => {
+      const i = from + j, ic = C.weatherOf(j ? H.weather_code[i] : weather.current.weather_code)[1];
+      return h('div', {}, j ? placeTime(x, { hour: 'numeric' }) : 'Now', icon(ic === 'sun' && !H.is_day?.[i] ? 'moon' : ic), deg(j ? H.temperature_2m[i] : weather.current.temperature_2m));
+    })));
+  } else if (!prefs.place) el.append(h('button', { class: 'skybtn', onclick: locate }, 'Show my local weather'));
+  else el.append(h('p', { class: 'small', style: 'margin-top:10px' }, weatherError || 'Loading weather…'), weatherError && h('button', { class: 'skybtn', onclick: () => refreshWeather(true) }, 'Try again'));
+  return el;
+}
+function taskRow(t, key, late) {
+  const done = C.isDone(t, key), rep = { daily: 'Every day', weekdays: 'Weekdays', weekly: 'Every week', monthly: 'Every month', yearly: 'Every year' }[t.repeat];
+  const meta = [late && 'Overdue from ' + fmtDay(key, { month: 'short', day: 'numeric' }), t.time && fmtTime(t.time), rep, t.notes].filter(Boolean).join(' · ');
+  return h('div', { class: 'task' + (done ? ' done' : '') },
+    h('button', { class: 'check', role: 'checkbox', 'aria-checked': String(done), 'aria-label': 'Done: ' + t.title, onclick: () => { t.done = done ? t.done.filter(k => k !== key) : [...(t.done || []), key]; save('tasks', tasks); redraw(); } }, h('i', {}, icon('check'))),
+    h('button', { class: 'body', onclick: () => taskSheet(t) }, h('b', {}, t.title), meta && h('span', { class: 'small ' + (late ? 'late' : 'soft') }, meta)));
+}
+const taskList = (key, empty, late = []) => { const list = C.tasksOn(tasks, key); return h('div', { class: 'card' }, late.map(t => taskRow(t, t.date, true)), list.map(t => taskRow(t, key)), !list.length && !late.length && h('p', { class: 'pad soft' }, empty)); };
+function appGrid() {
+  return h('div', { class: 'apps' }, apps.map(a => { const url = C.safeUrl(a.url), web = /^https?:/i.test(url || ''); return url && h('a', { href: url, target: web ? '_blank' : null, rel: web ? 'noopener' : null }, h('span', {}, a.icon ? icon(a.icon) : [...a.name][0].toUpperCase()), a.name); }));
+}
+function today() {
+  const key = C.keyOf(new Date()), list = C.tasksOn(tasks, key), left = list.filter(t => !C.isDone(t, key)).length;
+  const q = QUOTES[C.dailyIndex(key, QUOTES.length, shift.q)], live = daily.key === key && daily.events?.length, facts = live ? daily.events : FACTS, f = facts[C.dailyIndex(key, facts.length, shift.h)];
+  const sec = (name, act, ...k) => h('section', { class: 'sec' }, h('div', { class: 'head' }, h('h2', {}, name), act), ...k), btn = (t, fn) => h('button', { class: 'link', onclick: fn }, t);
+  const out = [sky()];
+  if (alerts.length) out.push(h('section', { class: 'sec' }, alerts.map(a => h('div', { class: 'alert', role: 'alert' }, h('b', {}, a.event), h('span', { class: 'small' }, a.headline || '')))));
+  out.push(sec(list.length ? (left ? `${left} to do today` : 'All done today') : 'Today', btn('Add task', () => taskSheet()), taskList(key, 'Nothing planned. Add a task and it will show up here.', C.overdue(tasks, key))),
+    sec('Apps', btn('Edit', () => go('settings')), appGrid()),
+    sec('Thought for today', btn('Another', () => { shift.q++; redraw(); }), h('blockquote', {}, q.text), h('p', { class: 'by' }, q.by)),
+    sec(live ? 'On this day' : 'From history', btn('Another', () => { shift.h++; redraw(); }), h('div', { class: 'card pad' }, h('div', { class: 'fact' }, h('b', { class: 'num' }, f.year < 0 ? `${-f.year} BC` : String(f.year)), h('p', {}, f.text, f.url && [' ', h('a', { href: f.url, target: '_blank', rel: 'noopener' }, 'Read more')])))));
+  if (weather) {
+    const D = weather.daily;
+    out.push(sec('This week', null, h('div', { class: 'card week num' }, D.time.map((x, i) => {
+      const name = new Date((x + weather.utc_offset_seconds) * 1000).toLocaleDateString([], { weekday: 'long', timeZone: 'UTC' }), r = D.precipitation_probability_max[i];
+      return h('div', {}, h('span', {}, i ? name : 'Today'), icon(C.weatherOf(D.weather_code[i])[1]), h('span', { class: 'soft small' }, r ? r + '%' : ''), h('span', {}, `${deg(D.temperature_2m_max[i])} / ${deg(D.temperature_2m_min[i])}`));
+    })), h('p', { class: 'small soft', style: 'margin-top:8px' }, `${prefs.place.name}. Wind ${wind(weather.current.wind_speed_10m)}, humidity ${weather.current.relative_humidity_2m}%. ${weatherError ? weatherError + ' Last updated' : 'Updated'} ${new Date(weather.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}.`)));
+  }
+  if (daily.news?.length) out.push(sec('In the news', null, h('div', { class: 'card news' }, daily.news.map(n => h(n.url ? 'a' : 'p', n.url ? { href: n.url, target: '_blank', rel: 'noopener' } : {}, n.text)))));
+  return out;
+}
+
+/* ---------- calendar ---------- */
+function calendar() {
+  const [y, m] = month.split('-').map(Number), first = new Date(y, m - 1, 1), start = C.addDays(C.keyOf(first), -first.getDay()), now = C.keyOf(new Date());
+  const move = n => { month = C.keyOf(new Date(y, m - 1 + n, 1)).slice(0, 7); redraw(); };
+  const weeks = Math.ceil((first.getDay() + new Date(y, m, 0).getDate()) / 7), days = Array.from({ length: weeks * 7 }, (_, i) => C.addDays(start, i));
+  return [h('header', { class: 'title' }, h('h1', {}, first.toLocaleDateString([], { month: 'long', year: 'numeric' })), h('div', { style: 'display:flex' }, h('button', { class: 'link', onclick: () => { sel = now; month = now.slice(0, 7); redraw(); } }, 'Today'), h('button', { class: 'sq', 'aria-label': 'Previous month', onclick: () => move(-1) }, icon('left')), h('button', { class: 'sq', 'aria-label': 'Next month', onclick: () => move(1) }, icon('right')))),
+    h('div', { class: 'grid num' }, days.slice(0, 7).map(k => h('span', { class: 'wd' }, fmtDay(k, { weekday: 'short' }))), days.map(k => {
+      const n = C.tasksOn(tasks, k).length;
+      return h('button', { class: [n && 'has', !k.startsWith(month) && 'out', k === now && 'today', k === sel && 'sel'].filter(Boolean).join(' '), 'aria-label': `${fmtDay(k)}${n ? `, ${n} task${n > 1 ? 's' : ''}` : ''}`, 'aria-pressed': String(k === sel), onclick: () => { sel = k; month = k.slice(0, 7); redraw(); } }, String(+k.slice(8)));
+    })),
+    h('section', { class: 'sec' }, h('div', { class: 'head' }, h('h2', {}, fmtDay(sel))), taskList(sel, 'Nothing planned for this day.')),
+    h('button', { class: 'fab', 'aria-label': 'Add task on ' + fmtDay(sel), onclick: () => taskSheet(null, sel) }, icon('plus'))];
+}
+
+/* ---------- compass ---------- */
+let listening = false, turn = 0, gotHeading = false;
+function onHeading(e) {
+  const hd = C.headingFrom(e, screen.orientation?.angle ?? window.orientation ?? 0); if (hd === null) return;
+  gotHeading = true; turn += ((-hd - turn) % 360 + 540) % 360 - 180; // shortest way round
+  const r = $('#rose'); if (!r) return;
+  r.setAttribute('transform', `rotate(${turn} 150 150)`); $('#deg').textContent = Math.round(hd) % 360 + '°'; $('#card').textContent = C.cardinal(hd); $('#cbtn').hidden = true;
+}
+async function startCompass() {
+  const fail = m => { const n = $('#cnote'); if (n) n.textContent = m; };
+  if (!('DeviceOrientationEvent' in window)) return fail('This device has no compass. Open Daybook on your phone to use it.');
+  if (DeviceOrientationEvent.requestPermission) { try { if (await DeviceOrientationEvent.requestPermission() !== 'granted') return fail('Motion access was declined. Close and reopen Daybook, then try again.'); } catch { return fail('Tap Start compass to allow motion access.'); } }
+  if (!listening) { listening = true; addEventListener('deviceorientationabsolute', onHeading); if (!('ondeviceorientationabsolute' in window)) addEventListener('deviceorientation', onHeading); }
+  setTimeout(() => { if (!gotHeading) fail('No compass reading. This device may not have a compass sensor.'); }, 2500);
+}
+function compass() {
+  let ticks = ''; for (let a = 0; a < 360; a += 5) ticks += `<line x1="150" x2="150" y1="${a % 30 ? 24 : 18}" y2="34" stroke-width="${a % 30 ? 1 : 2.500}" transform="rotate(${a} 150 150)"/>`;
+  const labels = [['N', 0], ['E', 90], ['S', 180], ['W', 270]].map(([l, a]) => `<text x="150" y="62" font-size="27" font-weight="650" ${a ? '' : 'style="fill:var(--bad)"'} transform="rotate(${a} 150 150)">${l}</text>`).join('') + [30, 60, 120, 150, 210, 240, 300, 330].map(a => `<text x="150" y="50" font-size="13" transform="rotate(${a} 150 150)">${a}</text>`).join('');
+  const box = h('div'); box.innerHTML = `<svg class="dial" viewBox="0 0 300 300" aria-hidden="true"><circle cx="150" cy="150" r="140" fill="var(--card)"/><g id="rose" transform="rotate(${turn} 150 150)">${ticks}${labels}<path d="M150 88l12 62h-24z" fill="var(--bad)"/><path d="M150 212l12-62h-24z" fill="var(--soft)"/></g><circle cx="150" cy="150" r="5" fill="var(--card)"/><path d="M150 14l-8-13h16z" fill="var(--accent)"/></svg>`;
+  if (listening) setTimeout(startCompass);
+  return [h('header', { class: 'title' }, h('h1', {}, 'Compass')), h('div', { class: 'compass' }, h('p', { class: 'deg num', id: 'deg' }, '–'), h('p', { id: 'card', style: 'font-size:20px;min-height:30px' }, ''), box.firstChild,
+    h('button', { class: 'btn', id: 'cbtn', onclick: startCompass }, 'Start compass'), h('p', { class: 'small soft', id: 'cnote', style: 'margin-top:12px' }, 'Hold your phone flat. Readings are to magnetic north; keep away from metal and magnets.'))];
+}
+
+/* ---------- settings ---------- */
+function settings() {
+  const row = (label, ...c) => h('div', { class: 'row' }, h('span', {}, label), h('span', { style: 'display:flex;flex:none' }, ...c)), btn = (t, fn) => h('button', { class: 'link', onclick: fn }, t), sec = (t, ...k) => h('section', { class: 'sec' }, h('div', { class: 'head' }, h('h2', {}, t)), ...k);
+  const perm = 'Notification' in window ? Notification.permission : 'none', standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+  return [h('header', { class: 'title' }, h('h1', {}, 'Settings')),
+    !standalone && sec('Put Daybook on your Home Screen', h('p', { class: 'card pad' }, IOS ? 'In Safari, tap Share, then Add to Home Screen.' : 'Open your browser’s menu, then tap Add to Home screen or Install app.')),
+    sec('Weather', h('div', { class: 'card' }, row(prefs.place?.name || 'No place chosen', btn('Change', placeSheet)), row('Temperature', btn(prefs.unit === 'f' ? 'Fahrenheit' : 'Celsius', () => { prefs.unit = prefs.unit === 'f' ? 'c' : 'f'; save('prefs', prefs); redraw(); })))),
+    sec('Reminders', h('div', { class: 'card' }, row('Notifications while Daybook is open', perm === 'granted' ? 'On' : perm === 'default' ? btn('Turn on', askNotify) : h('span', { class: 'soft' }, perm === 'denied' ? 'Blocked' : 'Unavailable'))), h('p', { class: 'small soft', style: 'margin-top:8px' }, 'To be alerted when Daybook is closed, open a task and add it to your phone’s calendar.')),
+    sec('App shortcuts', h('div', { class: 'card' }, apps.map((a, i) => row(a.name, i > 0 && btn('Move up', () => { [apps[i - 1], apps[i]] = [apps[i], apps[i - 1]]; save('apps', apps); redraw(); }), btn('Edit', () => appSheet(i)))), row('', btn('Add an app', () => appSheet())))),
+    sec('Backup', h('div', { class: 'stack' }, h('p', { class: 'small soft' }, 'Your tasks are stored only on this phone. Save a copy now and then.'), h('button', { class: 'btn alt', onclick: () => share(new File([JSON.stringify({ daybook: 1, tasks, apps }, null, 1)], 'daybook-backup.json', { type: 'application/json' })) }, 'Save a backup'), h('button', { class: 'btn alt', onclick: restore }, 'Restore a backup'))),
+    h('p', { class: 'sec small soft' }, 'Weather by Open-Meteo, US alerts by the National Weather Service, history and news from Wikipedia.')];
+}
+async function askNotify() { const p = await Notification.requestPermission(); toast(p === 'granted' ? 'Notifications are on' : 'Notifications are off'); redraw(); }
+const REPEATS = [['none', 'Never'], ['daily', 'Every day'], ['weekdays', 'Weekdays'], ['weekly', 'Every week'], ['monthly', 'Every month'], ['yearly', 'Every year']];
+const LEADS = [['0', 'At the time'], ['10', '10 minutes before'], ['30', '30 minutes before'], ['60', '1 hour before'], ['off', 'No reminder']];
+const cleanTask = t => t && typeof t.title === 'string' && t.title.trim() && /^\d{4}-\d\d-\d\d$/.test(t.date) ? { id: String(t.id || crypto.randomUUID()), title: t.title.slice(0, 200), date: t.date, time: /^\d\d:\d\d$/.test(t.time) ? t.time : '', repeat: REPEATS.some(r => r[0] === t.repeat) ? t.repeat : 'none', lead: LEADS.some(l => l[0] === String(t.lead)) ? String(t.lead) : '0', notes: String(t.notes || ''), done: Array.isArray(t.done) ? t.done.filter(k => typeof k === 'string') : [] } : null;
+function restore() {
+  const i = h('input', { type: 'file', accept: '.json,application/json' });
+  i.onchange = async () => {
+    try {
+      const j = JSON.parse(await i.files[0].text()); if (!j.daybook || !Array.isArray(j.tasks)) throw 0;
+      const inc = j.tasks.map(cleanTask).filter(Boolean), ids = new Set(inc.map(t => t.id));
+      tasks = [...tasks.filter(t => !ids.has(t.id)), ...inc]; save('tasks', tasks);
+      if (Array.isArray(j.apps)) { apps = j.apps.filter(a => a?.name && C.safeUrl(a.url)).map(a => ({ name: String(a.name), url: a.url, icon: ICONS[a.icon] ? a.icon : undefined })); save('apps', apps); }
+      redraw(); toast(`Restored ${inc.length} task${inc.length === 1 ? '' : 's'}`);
+    } catch { toast('That file isn’t a Daybook backup.'); }
+  };
+  i.click();
+}
+async function share(file) {
+  if (matchMedia('(pointer:coarse)').matches && navigator.canShare?.({ files: [file] })) { try { await navigator.share({ files: [file] }); return; } catch (e) { if (e.name === 'AbortError') return; } }
+  const url = URL.createObjectURL(file), a = h('a', { href: url, download: file.name }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 6e4);
+}
+
+/* ---------- sheets ---------- */
+const sheet = $('#sheet');
+sheet.addEventListener('click', e => { if (e.target === sheet) sheet.close(); });
+function open(title, ...kids) { sheet.replaceChildren(h('div', { class: 'head' }, h('h2', {}, title), h('button', { class: 'link', type: 'button', onclick: () => sheet.close() }, 'Cancel')), ...kids.filter(Boolean)); if (!sheet.open) sheet.showModal(); }
+const field = (label, name, props = {}) => h('label', {}, label, h('input', { name, ...props }));
+const pick = (label, name, opts, v) => h('label', {}, label, h('select', { name }, opts.map(([k, t]) => h('option', { value: k, selected: k === v }, t))));
+function taskSheet(t, date = C.keyOf(new Date())) {
+  const read = () => { const d = Object.fromEntries(new FormData(form)); return { ...d, title: d.title.trim(), notes: d.notes.trim(), id: t?.id || crypto.randomUUID(), done: t?.done || [] }; };
+  const store = () => { if (!form.reportValidity()) return null; const n = read(); if (!n.title) { toast('Give the task a name.'); return null; } if (t) tasks[tasks.indexOf(t)] = n; else tasks.push(n); t = n; save('tasks', tasks); redraw(); return n; };
+  const notes = h('textarea', { name: 'notes', rows: 2 }); notes.value = t?.notes || '';
+  const form = h('form', { onsubmit: e => { e.preventDefault(); if (store()) { sheet.close(); toast('Task saved'); } } },
+    field('Task', 'title', { required: true, maxlength: 200, value: t?.title || '', autocomplete: 'off' }),
+    h('div', { class: 'two' }, field('Date', 'date', { type: 'date', required: true, value: t?.date || date }), field('Time (optional)', 'time', { type: 'time', value: t?.time || '' })),
+    h('div', { class: 'two' }, pick('Repeat', 'repeat', REPEATS, t?.repeat || 'none'), pick('Remind me', 'lead', LEADS, t?.lead || '0')),
+    h('label', {}, 'Notes', notes), h('button', { class: 'btn' }, 'Save task'),
+    h('button', { class: 'btn alt', type: 'button', onclick: () => { const n = store(); if (n) { sheet.close(); share(new File([C.toICS([n])], 'daybook-task.ics', { type: 'text/calendar' })); } } }, 'Save and add to phone calendar'),
+    h('button', { class: 'btn alt', type: 'button', onclick: () => { const n = store(); if (n) { sheet.close(); window.open(C.googleCalUrl(n), '_blank', 'noopener'); } } }, 'Save and add to Google Calendar'),
+    t && h('button', { class: 'btn del', type: 'button', onclick: () => { if (confirm(`Delete “${t.title}”${t.repeat !== 'none' ? ' and all its repeats' : ''}?`)) { tasks = tasks.filter(x => x !== t); save('tasks', tasks); sheet.close(); redraw(); toast('Task deleted'); } } }, 'Delete task'));
+  open(t ? 'Edit task' : 'New task', form);
+}
+function appSheet(i) {
+  const a = apps[i], form = h('form', { onsubmit: e => {
+    e.preventDefault(); const d = Object.fromEntries(new FormData(form)), url = C.safeUrl(d.url), name = d.name.trim();
+    if (!url || !name) return toast('Enter a name and a working link.');
+    const n = { name, url, icon: PRESETS.find(p => p.url === url)?.icon || (a?.url === url ? a.icon : undefined) }; if (a) apps[i] = n; else apps.push(n); save('apps', apps); sheet.close(); redraw();
+  } }, !a && h('label', {}, 'Choose an app', h('select', { onchange: e => { const p = PRESETS[e.target.value]; if (p) { form.elements.name.value = p.name; form.elements.url.value = p.url; } } }, h('option', { value: '' }, 'Custom'), PRESETS.map((p, j) => h('option', { value: j }, p.name)))),
+    field('Name', 'name', { required: true, maxlength: 24, value: a?.name || '' }), field('Link', 'url', { required: true, value: a?.url || '', autocapitalize: 'off', autocorrect: 'off', spellcheck: 'false', placeholder: 'example.com' }),
+    h('p', { class: 'small soft' }, 'Use a web address, or sms:, mailto: or tel: followed by a contact to go straight to someone.'), h('button', { class: 'btn' }, 'Save'),
+    a && h('button', { class: 'btn del', type: 'button', onclick: () => { apps.splice(i, 1); save('apps', apps); sheet.close(); redraw(); } }, 'Remove shortcut'));
+  open(a ? 'Edit shortcut' : 'Add an app', form);
+}
+function placeSheet() {
+  const res = h('div', { class: 'card', style: 'margin-top:14px' }), form = h('form', { onsubmit: async e => {
+    e.preventDefault(); res.replaceChildren(h('p', { class: 'pad soft' }, 'Searching…'));
+    try {
+      const j = await getJSON('https://geocoding-api.open-meteo.com/v1/search?count=6&name=' + encodeURIComponent(form.elements.q.value.trim()));
+      res.replaceChildren(...(j.results || []).map(r => { const name = [r.name, r.admin1, r.country_code].filter(Boolean).join(', '); return h('button', { class: 'row', style: 'width:100%;text-align:left', onclick: () => { sheet.close(); setPlace({ name, lat: +r.latitude.toFixed(2), lon: +r.longitude.toFixed(2) }); } }, name); }));
+      if (!j.results?.length) res.replaceChildren(h('p', { class: 'pad soft' }, 'No places found. Check the spelling.'));
+    } catch { res.replaceChildren(h('p', { class: 'pad soft' }, 'Search isn’t available. Check your connection.')); }
+  } }, field('City', 'q', { required: true, enterkeyhint: 'search' }), h('button', { class: 'btn' }, 'Search'));
+  open('Weather location', form, h('button', { class: 'btn alt', style: 'margin-top:10px', onclick: () => { sheet.close(); locate(); } }, 'Use my current location'), res);
+}
+
+/* ---------- shell ---------- */
+const TABS = [['today', 'Today', 'home', today], ['calendar', 'Calendar', 'cal', calendar], ['compass', 'Compass', 'compass', compass], ['settings', 'Settings', 'gear', settings]];
+function redraw() {
+  const y = scrollY, x = $('.hours')?.scrollLeft; $('#view').replaceChildren(...TABS.find(t => t[0] === tab)[3]().filter(Boolean)); scrollTo(0, y); if (x) $('.hours')?.scrollTo(x, 0);
+  $('#tabs').replaceChildren(...TABS.map(([id, name, ic]) => h('button', { 'aria-current': id === tab ? 'page' : null, onclick: () => go(id) }, icon(ic), name)));
+}
+function go(id) { tab = id; redraw(); scrollTo(0, 0); }
+let sent = load('sent', []);
+function remind() {
+  for (const { t, id } of C.dueReminders(tasks, new Date(), sent)) {
+    sent = [...sent, id].slice(-200); save('sent', sent);
+    const body = 'Due at ' + fmtTime(t.time); toast(`${t.title}. ${body}`, 12000); navigator.vibrate?.(200);
+    if ('Notification' in window && Notification.permission === 'granted') navigator.serviceWorker?.ready.then(r => r.showNotification(t.title, { body, tag: id, icon: 'icons/icon-192.png' })).catch(() => {});
+  }
+}
+let minute = -1, dayKey = C.keyOf(new Date());
+function tick() {
+  remind(); const n = new Date(); if (n.getMinutes() === minute) return; minute = n.getMinutes();
+  const k = C.keyOf(n); if (k !== dayKey) { if (sel === dayKey) { sel = k; month = k.slice(0, 7); } dayKey = k; refreshDaily(); redraw(); }
+  else if (tab === 'today') { const s = $('.sky'), x = $('.hours')?.scrollLeft; s?.replaceWith(sky()); if (x) $('.hours')?.scrollTo(x, 0); }
+  refreshWeather();
+}
+if (location.hash === '#calendar' || location.hash === '#compass') tab = location.hash.slice(1);
+redraw(); tick(); setInterval(tick, 1000); refreshDaily(); refreshWeather(true);
+if (location.hash === '#new') taskSheet();
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { minute = -1; tick(); refreshDaily(); } });
+addEventListener('online', () => { refreshWeather(true); refreshDaily(); });
+navigator.storage?.persist?.();
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
