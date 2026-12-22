@@ -1,4 +1,4 @@
-// Cattings, the black and white cat. LOCKED: this folder stands alone and design changes must not touch it. See README.md here.
+// Cattings, a brown tabby and white cat, modelled on the owner's own cat. LOCKED: this folder stands alone and design changes must not touch it. See README.md here.
 import * as T from './three.js';
 
 export const MOVES = { wave: 2.2, dance: 8, jump: 1.8, spin: 1.8, cheer: 2.6, think: 3, sleep: 6, walk: 60, talk: 60 };
@@ -26,38 +26,85 @@ const POSE = {
   sleep: t => ({ rz: .16, rx: .16, sq: .95 + sin(t * 1.6) * .025, y: -.06, la: .12, ra: .12, eye: .07 }),
 };
 
+// The coat is painted onto the shapes point by point. Colors are kept as [r, g, b].
+const hex = c => { const o = new T.Color(c); return [o.r, o.g, o.b]; };
+const FUR = { base: hex('#7f6b57'), grey: hex('#665d54'), dark: hex('#2b231d'), tan: hex('#ab8664'), cream: hex('#d3bda3'), white: hex('#f7f2ea') };
+const mix = (a, b, k) => a.map((v, i) => v + (b[i] - v) * k), step = (a, b, v) => { const k = max(0, min(1, (v - a) / (b - a))); return k * k * (3 - 2 * k); };
+const near = (v, at, w) => 1 - step(w * .45, w, abs(v - at)); // 1 on a stripe, fading to 0 at its edge
+function paint(geo, shape, color) { // shape moves each point, color says what fur grows there
+  const P = geo.attributes.position, out = new Float32Array(P.count * 3);
+  for (let i = 0; i < P.count; i++) { const q = shape(P.getX(i), P.getY(i), P.getZ(i)); out.set(color(P.getX(i), P.getY(i), P.getZ(i)), i * 3); P.setXYZ(i, ...q); }
+  geo.setAttribute('color', new P.constructor(out, 3)); geo.computeVertexNormals(); return geo;
+}
+function headFur(x, y, z) {
+  const ax = abs(x), front = step(-.1, .35, z); let c = mix(FUR.base, FUR.grey, step(.1, .8, y) * .5 + step(.1, -.7, z) * .4);
+  c = mix(c, FUR.tan, front * near(y, -.12, .5) * .6);
+  // The tabby M: lines from the brow over the top of the head
+  const fan = ax / (.55 + y * .6), top = step(.3, .48, y); for (const [a, w] of [[0, .07], [.2, .075], [.42, .08], [.68, .08]]) c = mix(c, FUR.dark, near(fan, a + sin(y * 9) * .015, w) * top * .9);
+  c = mix(c, FUR.cream, front * near(y, .3, .1) * near(ax, .36, .2) * .7); // pale brows
+  // Lines from the eyes across the cheeks, then bands round the back
+  c = mix(c, FUR.dark, near(y, .06 - (ax - .5) * .28, .055) * step(.52, .62, ax) * .9); c = mix(c, FUR.dark, near(y, -.24 - (ax - .5) * .1, .05) * step(.5, .64, ax) * .8);
+  c = mix(c, FUR.dark, near(ax, .085 + (.3 - y) * .1, .035) * front * near(y, .16, .2) * .55);
+  if (z < 0) c = mix(c, FUR.dark, (near(ax, .16, .1) + near(ax, .5, .09)) * step(0, -.3, z) * .6);
+  // White chin and muzzle, with a narrow blaze up one side of the nose
+  const w = max(step(-.3, -.42, y + ax * .22) * step(.05, .4, z), near(x, .115, .06) * step(.18, .02, y) * step(.5, .7, z), step(-.72, -.85, y));
+  return mix(c, FUR.white, w);
+}
+function bodyFur(x, y, z) {
+  const ax = abs(x), wave = sin(ax * 7 + 1) * .05; let c = mix(FUR.base, FUR.grey, step(.5, -.6, z) * .7);
+  let k = 0; for (const a of [-.72, -.48, -.24, 0, .24, .48, .7]) k = max(k, near(y, a + wave - z * .12, .075)); c = mix(c, FUR.dark, k * step(.15, .5, ax) * (.5 + sin(x * 11 + y * 13) * .2));
+  c = mix(c, FUR.dark, near(ax, 0, .2) * step(0, -.3, z) * .8);
+  const bib = .4 + sin(y * 5) * .05 - step(.0, .9, -y) * .04; return mix(c, FUR.white, step(bib + .05, bib - .05, ax) * step(.1, .3, z));
+}
+const limbFur = (from, gap) => (x, y, z) => mix(mix(mix(FUR.base, FUR.grey, .4), FUR.dark, near(((y + 9) % gap) / gap, .5, .34) * .85), FUR.white, step(from + .03, from - .03, y + z * .15));
+const earFur = (x, y) => mix(mix(FUR.base, FUR.grey, .4), FUR.dark, step(.1, .4, y) * .55);
+
 export function createAvatar(canvas, opts = {}) {
   const R = new T.WebGLRenderer({ canvas, alpha: true, antialias: true, powerPreference: 'low-power' });
   R.setPixelRatio(min(devicePixelRatio || 1, 2)); R.setSize(260, 300, false);
   const scene = new T.Scene(), cam = new T.PerspectiveCamera(30, 260 / 300, .1, 50); cam.position.set(0, .75, 10.6); cam.lookAt(0, .3, 0);
-  scene.add(new T.HemisphereLight(0xffffff, 0x999999, 2.3));
-  const key = new T.DirectionalLight(0xffffff, 2.6); key.position.set(3, 5, 6); const rim = new T.DirectionalLight(0xffffff, 7); rim.position.set(-4, 4, -3); const rim2 = new T.DirectionalLight(0xffffff, 7); rim2.position.set(4, 2, -4); scene.add(key, rim, rim2);
+  scene.add(new T.HemisphereLight(0xffffff, 0xa89c90, 2.1));
+  const key = new T.DirectionalLight(0xfff8ee, 2.2); key.position.set(3, 5, 6); const rim = new T.DirectionalLight(0xfff4e6, 2.4); rim.position.set(-4, 4, -3); const rim2 = new T.DirectionalLight(0xfff4e6, 2.4); rim2.position.set(4, 2, -4); scene.add(key, rim, rim2);
 
   const std = (c, rough = .5) => new T.MeshStandardMaterial({ color: c, roughness: rough });
-  // Strictly black and white
-  const skin = std('#17181a', .38), limb = std('#17181a', .42), stripe = std('#4a4a4a', .6), pale = std('#ffffff', .6), dark = std('#050505', .18), iris = std('#ffffff', .25), shine = std('#ffffff', .4), sunMat = std('#ffffff', .5), wear = std('#ffffff', .55);
+  // Fur: painted colors plus fine hairs, drawn as short streaks
+  const fur = new T.MeshStandardMaterial({ vertexColors: true, roughness: .92 });
+  fur.onBeforeCompile = sh => {
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vHair;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvHair = position;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
+varying vec3 vHair;
+float hash3(vec3 p) { p = fract(p * .3183 + .1); p *= 17.; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+float hair(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3. - 2. * f); return mix(mix(mix(hash3(i), hash3(i + vec3(1,0,0)), f.x), mix(hash3(i + vec3(0,1,0)), hash3(i + vec3(1,1,0)), f.x), f.y), mix(mix(hash3(i + vec3(0,0,1)), hash3(i + vec3(1,0,1)), f.x), mix(hash3(i + vec3(0,1,1)), hash3(i + vec3(1,1,1)), f.x), f.y), f.z); }`)
+      .replace('#include <color_fragment>', '#include <color_fragment>\nfloat lum = diffuseColor.g; float h = hair(vHair * vec3(46., 13., 46.) + 40.) * .65 + hair(vHair * vec3(90., 26., 90.) + 80.) * .35; diffuseColor.rgb *= mix(vec3(mix(.55, 1.45, h)), vec3(mix(.88, 1.1, h)), smoothstep(.4, .8, lum));');
+  };
+  const pale = std('#f7f2ea', .85), dark = std('#120d0a', .18), rimEye = std('#2b1f18', .6), iris = std('#c4a02c', .22), shine = std('#ffffff', .4), pink = std('#c97f76', .5), inner = std('#c99f90', .85), sunMat = std('#ffffff', .5), wear = std('#ffffff', .55);
   const mesh = (g, m, x = 0, y = 0, z = 0, sx = 1, sy = 1, sz = 1) => { const o = new T.Mesh(g, m); o.position.set(x, y, z); o.scale.set(sx, sy, sz); return o; };
   const ball = new T.SphereGeometry(1, 40, 28), who = new T.Group(), body = new T.Group(); scene.add(who); who.add(body);
 
-  // Body, then a large head that tilts a little on its own
-  body.add(mesh(ball, skin, 0, -.62, 0, .7, .72, .6), mesh(ball, pale, 0, -.62, .22, .46, .54, .43));
+  // Body, then a head that tilts a little on its own
+  const smooth = () => new T.SphereGeometry(1, 150, 110);
+  body.add(mesh(paint(smooth(), (x, y, z) => { const k = 1 - .2 * step(-.2, .9, y); return [x * k, y, z * k]; }, bodyFur), fur, 0, -.62, 0, .66, .78, .57));
   const head = new T.Group(); head.position.y = .42; body.add(head);
-  head.add(mesh(ball, skin, 0, 0, 0, 1.1, .92, .92));
-  const ears = [-1, 1].map(s => { const g = new T.Group(); g.position.set(s * .66, .62, -.02); g.rotation.set(-.08, s * .25, -s * .38); g.add(mesh(new T.ConeGeometry(.36, .72, 32), skin, 0, .2, 0, 1, 1, .55), mesh(new T.ConeGeometry(.23, .5, 28), pale, 0, .17, .11, 1, 1, .45)); head.add(g); return g; });
-  // Faint grey stripes on the forehead
-  for (const [x, l, a] of [[0, .3, 0], [-.2, .23, .22], [.2, .23, -.22]]) { const m = mesh(new T.CapsuleGeometry(.04, l, 4, 10), stripe, x, .68, .59); m.rotation.set(-.86, 0, a); head.add(m); }
-  const eyes = [-1, 1].map(s => { const g = new T.Group(); g.position.set(s * .4, .08, .8); g.rotation.y = s * .36; g.add(mesh(ball, iris, 0, 0, 0, .2, .235, .1), mesh(ball, dark, 0, 0, .065, .1, .185, .055), mesh(ball, shine, .06, .09, .1, .05, .06, .03)); head.add(g); return g; });
-  // Muzzle, nose, whiskers and mouth
-  head.add(mesh(ball, pale, -.15, -.29, .82, .21, .165, .14), mesh(ball, pale, .15, -.29, .82, .21, .165, .14), mesh(ball, dark, 0, -.18, .95, .085, .06, .05));
-  for (const s of [-1, 1]) for (const k of [-1, 0, 1]) { const w = mesh(new T.CylinderGeometry(.011, .007, .62, 6), shine, s * .68, -.27 + k * .075, .8); w.rotation.set(0, s * .45, PI / 2 + s * k * .16); head.add(w); }
-  const smile = new T.Group(); for (const s of [-1, 1]) { const m = mesh(new T.TorusGeometry(.075, .02, 8, 18, PI), dark, s * .075, -.3, .97); m.rotation.z = PI; smile.add(m); }
-  const laugh = mesh(ball, dark, 0, -.38, .93, .1, .1, .06); head.add(smile, laugh);
-  // Tail: a chain of short pieces, so it can curl and swish
-  const tail = []; { let at = body; for (let n = 0; n < 9; n++) { const g = new T.Group(); g.position.set(n ? 0 : .3, n ? .19 : -1, n ? 0 : -.48); g.add(mesh(ball, n > 6 ? pale : skin, 0, .09, 0, .125, .16, .125)); at.add(g); tail.push(g); at = g; } }
+  head.add(mesh(paint(smooth(), (x, y, z) => [x * (1 - .24 * step(-.05, -.95, y) - .06 * step(.3, 1, y)), y, z * (1 + .05 * step(.1, -.5, y))], headFur), fur, 0, 0, 0, 1, .86, .86));
+  // Ears: broad, with rounded tips
+  const earShape = h => (x, y, z) => { const t = min(.999, (y + h / 2) / h), k = Math.pow(1 - t * t, .72) / (1 - t); return [x * k, y, z * k]; };
+  const innerGeo = paint(new T.ConeGeometry(.25, .74, 32, 14), earShape(.74), () => FUR.cream);
+  const earGeo = paint(new T.ConeGeometry(.34, .95, 40, 16), earShape(.95), earFur);
+  const ears = [-1, 1].map(s => { const g = new T.Group(); g.position.set(s * .6, .56, -.02); g.rotation.set(-.04, s * .3, -s * .38); g.add(mesh(earGeo, fur, 0, .3, 0, 1, 1, .42), mesh(innerGeo, inner, 0, .24, .1, 1, 1, .32)); head.add(g); return g; });
+  // Amber eyes with dark rims
+  const eyes = [-1, 1].map(s => { const g = new T.Group(); g.position.set(s * .37, .05, .755); g.rotation.set(0, s * .38, s * .16); g.add(mesh(ball, rimEye, 0, 0, -.012, .222, .198, .1), mesh(ball, iris, 0, 0, .012, .188, .168, .1), mesh(ball, dark, 0, 0, .078, .088, .118, .05), mesh(ball, shine, .05, .065, .115, .036, .04, .02)); head.add(g); return g; });
+  // Nose bridge, muzzle, pink nose, whiskers and mouth
+  const bridge = paint(new T.SphereGeometry(1, 60, 40), (x, y, z) => [x, y, z], (x, y) => mix(mix(FUR.tan, FUR.base, step(0, .9, y)), FUR.white, step(.42, .6, x)));
+  head.add(mesh(bridge, fur, 0, -.08, .76, .13, .27, .15), mesh(ball, pale, -.125, -.31, .8, .185, .14, .15), mesh(ball, pale, .125, -.31, .8, .185, .14, .15), mesh(ball, pale, 0, -.43, .72, .17, .12, .14), mesh(ball, pink, 0, -.215, .925, .08, .05, .045));
+  for (const s of [-1, 1]) for (const k of [-1, 0, 1]) { const w = mesh(new T.CylinderGeometry(.008, .004, .74, 6), shine, s * .64, -.3 + k * .06, .82); w.rotation.set(0, s * .45, PI / 2 + s * k * .16); head.add(w); }
+  const smile = new T.Group(); for (const s of [-1, 1]) { const m = mesh(new T.TorusGeometry(.065, .013, 8, 18, PI), rimEye, s * .065, -.315, .945); m.rotation.z = PI; smile.add(m); }
+  const laugh = mesh(ball, dark, 0, -.38, .92, .085, .085, .05); head.add(smile, laugh);
+  // A short stump of a tail that wiggles
+  const tail = []; { const g = new T.Group(); g.position.set(0, -.9, -.52); g.add(mesh(paint(new T.SphereGeometry(1, 40, 28), (x, y, z) => [x, y, z], (x, y) => mix(FUR.grey, FUR.dark, .35 + step(-.1, .6, y) * .5)), fur, 0, .05, -.06, .15, .19, .17)); body.add(g); tail.push(g); }
   const pivot = (geo, m, x, y, end, em) => { const g = new T.Group(); g.position.set(x, y, 0); const l = mesh(geo, m, 0, -end * .5, 0); g.add(l, mesh(ball, em, 0, -end, .02, .2, .19, .2)); return g; };
-  const armGeo = new T.CapsuleGeometry(.125, .4, 6, 14), legGeo = new T.CapsuleGeometry(.17, .3, 6, 14);
-  const arms = [-1, 1].map(s => { const g = pivot(armGeo, limb, s * .56, -.36, .56, pale); body.add(g); return g; });
-  const legs = [-1, 1].map(s => { const g = new T.Group(); g.position.set(s * .33, -1, 0); g.add(mesh(legGeo, limb, 0, -.18, 0), mesh(ball, pale, 0, -.42, .1, .22, .15, .31)); who.add(g); return g; });
+  const armGeo = paint(new T.CapsuleGeometry(.125, .4, 10, 28, 40), (x, y, z) => [x, y, z], limbFur(-.12, .15)), legGeo = paint(new T.CapsuleGeometry(.17, .3, 10, 28, 40), (x, y, z) => [x, y, z], limbFur(.0, .16));
+  const arms = [-1, 1].map(s => { const g = pivot(armGeo, fur, s * .56, -.36, .56, pale); body.add(g); return g; });
+  const legs = [-1, 1].map(s => { const g = new T.Group(); g.position.set(s * .33, -1, 0); g.add(mesh(legGeo, fur, 0, -.18, 0), mesh(ball, pale, 0, -.42, .1, .22, .15, .31)); who.add(g); return g; });
 
   // Things it can wear
   const W = { sun: new T.Group(), bow: new T.Group(), cap: new T.Group(), glasses: new T.Group(), none: new T.Group() };
@@ -85,10 +132,10 @@ export function createAvatar(canvas, opts = {}) {
     who.position.set(cur.x, cur.y, 0); who.rotation.set(cur.rx, cur.ry, cur.rz); body.scale.set(1 / Math.sqrt(cur.sq), cur.sq, 1 / Math.sqrt(cur.sq));
     arms[0].rotation.set(-cur.lf, 0, -cur.la); arms[1].rotation.set(-cur.rf, 0, cur.ra); legs[0].rotation.x = -cur.ll; legs[1].rotation.x = -cur.rl;
     const lively = move === 'sleep' ? .35 : /idle|think|talk/.test(move) ? 1 : 2.4, tt = calm.matches ? 0 : t;
-    tail.forEach((g, n) => { g.rotation.z = (n ? -.1 : -1) + sin(tt * 1.7 * lively - n * .55) * .1; });
+    tail.forEach((g, n) => { g.rotation.z = sin(tt * 3 * lively) * .22; });
     ears.forEach((g, n) => { g.rotation.z = (n ? -.38 : .38) + (tt % 5.3 < .22 && tt % 2 < 1 === !!n ? sin(tt * 40) * .1 : 0); }); head.rotation.z = -cur.rz * .45 + (move === 'idle' ? sin(tt * .8) * .05 : 0);
-    // Raised paws come forward and out, so the big head doesn't hide them
-    [cur.la, cur.ra].forEach((v, n) => { const up = max(0, min(1, (v - .8) / 1.4)); arms[n].position.set((n ? 1 : -1) * (.56 + up * .3), -.36 + up * .12, up * .8); });
+    // Raised arms reach up and out from the shoulder, so the head doesn't hide the paws
+    [cur.la, cur.ra].forEach((v, n) => { const up = max(0, min(1, (v - .8) / 1.4)), a = arms[n]; a.position.set((n ? 1 : -1) * (.5 + up * .04), -.34, .04 + up * .5); a.scale.y = 1 + up * .5; a.children[1].scale.y = .19 / a.scale.y; });
     for (const e of eyes) e.scale.y = max(.06, cur.eye * blink); laugh.visible = (move === 'talk' ? want.open : cur.open) > .5; smile.visible = !laugh.visible;
     if (!calm.matches) { rays.rotation.z = t * .5; W.sun.position.y = 1.9 + sin(t * 2.2) * .05; }
     const s = 1 - cur.y * .35; shade.scale.set(s, s * .7, 1); shade.position.x = cur.x; R.render(scene, cam);
