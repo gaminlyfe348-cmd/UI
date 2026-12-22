@@ -10,16 +10,17 @@ import * as S from './stats.js';
 
 /* ---------- storage ---------- */
 const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const stored = k => { try { return localStorage.getItem('daybook.' + k); } catch { return null; } }; // storage can be blocked altogether
 const load = (k, d) => { try { return JSON.parse(localStorage.getItem('daybook.' + k)) ?? d; } catch { return d; } };
 const save = (k, v) => { try { localStorage.setItem('daybook.' + k, JSON.stringify(v)); return true; } catch { toast('Couldn’t save: this browser’s storage is full or turned off.'); return false; } };
 const saveAll = o => { // all of it or none of it
-  const old = Object.keys(o).map(k => ['daybook.' + k, localStorage.getItem('daybook.' + k)]);
+  const old = Object.keys(o).map(k => ['daybook.' + k, stored(k)]);
   try { for (const k in o) localStorage.setItem('daybook.' + k, JSON.stringify(o[k])); return true; }
-  catch { for (const [k] of old) localStorage.removeItem(k); for (const [k, v] of old) if (v !== null) localStorage.setItem(k, v); return false; }
+  catch { try { for (const [k] of old) localStorage.removeItem(k); for (const [k, v] of old) if (v !== null) localStorage.setItem(k, v); } catch { /* blocked, so nothing was written */ } return false; }
 };
 const newId = () => crypto.randomUUID?.() ?? Date.now().toString(36) + Math.random().toString(36).slice(2);
-const DAMAGED = {}, read = V.savedTasks(load('tasks', localStorage.getItem('daybook.tasks') && DAMAGED), newId), damaged = read.lost > 0;
-if (damaged) try { localStorage.setItem('daybook.tasks-damaged', localStorage.getItem('daybook.tasks')); } catch { /* no room for the untouched copy */ }
+const DAMAGED = {}, read = V.savedTasks(load('tasks', stored('tasks') && DAMAGED), newId), damaged = read.lost > 0;
+if (damaged) try { localStorage.setItem('daybook.tasks-damaged', stored('tasks')); } catch { /* no room for the untouched copy */ }
 let tasks = read.tasks;
 let apps = load('apps', null); apps = Array.isArray(apps) ? V.cleanApps(apps) : (IOS ? [{ ...PRESETS[0], url: 'message://' }, ...PRESETS.slice(1, 4), PRESETS.find(p => p.name === 'Apple Weather')] : PRESETS.slice(0, 4));
 let prefs = V.cleanPrefs(load('prefs', {}), { unit: 'c', place: { name: 'London', lat: 51.51, lon: -.13 } });
@@ -435,7 +436,7 @@ function openTalk() {
   const hello = 'Meow, I’m Cattings. ' + (left ? `You have ${left} thing${left > 1 ? 's' : ''} left today.` : all.length ? 'Everything is done today.' : 'Nothing is planned today.') + ' Ask me anything.';
   const you = h('p', { class: 'you small soft', hidden: true }), line = h('p', { class: 'say', role: 'status' }, hello), more = h('div', { class: 'chips', hidden: true }); let turn = 0, last = null; // last: his answer before this one, so "another one" makes sense
   const chip = (t, fn) => h('button', { class: 'chip', type: 'button', onclick: fn }, t);
-  const answer = a => { line.textContent = a.say; more.replaceChildren(...[a.link && h('a', { class: 'chip', href: a.link, ...(!a.link.startsWith('tel:') && { target: '_blank', rel: 'noopener' }) }, a.linkText || 'Read more'), a.ask && chip('Ask Claude', () => askClaude(a.ask))].filter(Boolean)); more.hidden = !more.childNodes.length; };
+  const answer = a => { line.textContent = a.say; more.replaceChildren(...[a.link && h('a', { class: 'chip', href: a.link, ...(!a.link.startsWith('tel:') && { target: '_blank', rel: 'noopener' }) }, a.linkText || 'Read more'), a.ask && chip('Ask Claude', () => askClaude(a.ask))].filter(Boolean)); more.hidden = !more.childNodes.length; talk.classList.toggle('helping', a.topic === 'help'); line.parentNode.scrollTop = 0; }; // helping: only the help and its call button, with nothing hidden
   async function tell(q) {
     const id = ++turn; asking = false; you.textContent = `You: ${q}`; you.hidden = false; more.hidden = true;
     const trouble = help(q); if (trouble) { last = trouble; hush(); return answer(trouble); } // before tasks and tricks, so nothing is added or acted out
