@@ -4,4 +4,4 @@ This folder is the finished 3D cat: model, black and white colors, moves and the
 
 **Do not edit these files when changing the app's design.** `npm test` compares them with `cat.lock` and fails if any of them differ.
 
-Only when the owner clearly asks for the cat itself to change: edit it, run `npm run lock-cat`, and commit the new `cat.lock` with the change.
+Only the owner, or Claude at the owner's own request, may change the cat. When the owner asks: edit it, run `npm run lock-cat`, and commit the new `cat.lock` with the change.
