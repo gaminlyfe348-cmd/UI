@@ -50,7 +50,8 @@ export function createRoam(el, cat, ready, lively = () => false) {
   addEventListener('scroll', () => { clearTimeout(scrollT); scrollT = setTimeout(() => {
     if (!can() || walking) return; const h = home(), box = { left: h.left + pos.x, right: h.right + pos.x, top: h.top + pos.y, bottom: h.bottom + pos.y }; if (blocks().some(b => overlap(box, b) > 250)) walk(pickSpot(h, area(h), blocks(), pos));
   }, 500); }, { passive: true });
-  addEventListener('resize', () => { walking = false; put({ x: 0, y: 0 }, 0); cat.rest(); });
+  // Turning the phone puts him back in his corner. If he is talking or doing a move there, he carries on.
+  let size = innerWidth + 'x' + innerHeight; addEventListener('resize', () => { const now = innerWidth + 'x' + innerHeight; if (now === size) return; size = now; put({ x: 0, y: 0 }, 0); if (walking) { walking = false; cat.rest(); next(3500); } });
   next(3200);
   return { halt, busy(ms) { halt(); next(ms + 2000); }, home() { walking = false; put({ x: 0, y: 0 }, 350); cat.rest(); next(3500); } };
 }

@@ -71,7 +71,7 @@ export function headingFrom(e, screenAngle = 0) {
 export const cardinal = h => ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'][Math.round(h / 45) % 8];
 
 export function safeUrl(raw) {
-  let u = (raw || '').trim();
+  let u = typeof raw === 'string' ? raw.trim() : '';
   if (!u) return null;
   if (!/^[a-z][a-z0-9+.-]*:/i.test(u)) u = 'https://' + u;
   return /^(javascript|data|vbscript|blob|file):/i.test(u) ? null : u;
@@ -80,7 +80,7 @@ export function safeUrl(raw) {
 const WMO = { 0: ['Clear', 'sun'], 1: ['Mostly clear', 'sun'], 2: ['Partly cloudy', 'part'], 3: ['Overcast', 'cloud'], 45: ['Fog', 'fog'], 48: ['Icy fog', 'fog'], 51: ['Light drizzle', 'rain'], 53: ['Drizzle', 'rain'], 55: ['Heavy drizzle', 'rain'], 56: ['Freezing drizzle', 'rain'], 57: ['Freezing drizzle', 'rain'], 61: ['Light rain', 'rain'], 63: ['Rain', 'rain'], 65: ['Heavy rain', 'rain'], 66: ['Freezing rain', 'rain'], 67: ['Freezing rain', 'rain'], 71: ['Light snow', 'snow'], 73: ['Snow', 'snow'], 75: ['Heavy snow', 'snow'], 77: ['Snow grains', 'snow'], 80: ['Light showers', 'rain'], 81: ['Showers', 'rain'], 82: ['Heavy showers', 'rain'], 85: ['Snow showers', 'snow'], 86: ['Heavy snow showers', 'snow'], 95: ['Thunderstorm', 'storm'], 96: ['Storm with hail', 'storm'], 99: ['Storm with hail', 'storm'] };
 export const weatherOf = c => WMO[c] || ['Unknown', 'cloud'];
 
-const esc = s => String(s).replace(/\\/g, '\\\\').replace(/\r?\n/g, '\\n').replace(/([,;])/g, '\\$1');
+const esc = s => String(s).replace(/\\/g, '\\\\').replace(/\r\n?|\n/g, '\\n').replace(/([,;])/g, '\\$1');
 function fold(line) { // iCalendar lines are limited to 75 bytes
   const enc = new TextEncoder(); let out = '', n = 0;
   for (const ch of line) { const b = enc.encode(ch).length; if (n + b > 74) { out += '\r\n '; n = 1; } out += ch; n += b; }
@@ -98,7 +98,7 @@ export function toICS(tasks, now = new Date()) {
   const stamp = now.toISOString().replace(/[-:]|\.\d+/g, '');
   for (const t of tasks) {
     const k = firstDate(t), d = k.replace(/-/g, '');
-    L.push('BEGIN:VEVENT', `UID:${t.id}@daybook`, `DTSTAMP:${stamp}`);
+    L.push('BEGIN:VEVENT', `UID:${String(t.id).replace(/[^\w-]/g, '')}@daybook`, `DTSTAMP:${stamp}`);
     if (t.time) L.push(`DTSTART:${d}T${t.time.replace(':', '')}00`, 'DURATION:PT15M');
     else L.push(`DTSTART;VALUE=DATE:${d}`);
     if (rrule(t)) L.push('RRULE:' + rrule(t));

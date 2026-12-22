@@ -1,5 +1,6 @@
 // The Posts tab: a tick list for 30 days of 10 Shorts and 1 long video. Ticks stay on the phone.
 // The ideas themselves are on the owner's private Claude page. This site is public, so never put them here.
+import { realDate } from './clean.js';
 export const POSTS_START = '2026-12-23';
 export const PLAN = 'https://claude.ai/artifact/UDgzV3wh2e7C6EFCyF7Cqe';
 export const KINDS = { L: ['Long video', '10 to 12 min'], H: ['Hidden detail', '15 to 25 s'], T: ['Tip', '20 to 35 s'], F: ['Funny fail', '8 to 15 s'], R: ['Skit', '30 to 45 s'], S: ['Stealth', '25 to 40 s'] };
@@ -18,5 +19,5 @@ export const cleanPosts = p => {
     if (typeof v.film === 'string') o.film = v.film.slice(0, 600);
     if (Object.keys(o).length) items[id] = o;
   }
-  return { start: /^\d{4}-\d\d-\d\d$/.test(p?.start) ? p.start : POSTS_START, items };
+  return { start: realDate(p?.start) ? p.start : POSTS_START, items };
 };

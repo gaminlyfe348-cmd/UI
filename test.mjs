@@ -178,3 +178,17 @@ test('someone in trouble is helped before anything else', async () => {
   for (const q of ['remind me to buy milk tomorrow', 'remind me to call the police station on Monday', 'remind me to call the police on Monday', 'add kill weeds', 'remind me to dye my hair', 'add diet plan', 'dance', 'what is a black hole', 'that joke killed me']) assert.equal(help(q), null, q);
   const app = await readFile(new URL('app.js', import.meta.url), 'utf8'), tell = app.slice(app.indexOf('async function tell(')); assert(tell.indexOf('help(q)') > 0 && tell.indexOf('help(q)') < tell.indexOf('C.parseCommand(q)'), 'the check runs before commands');
 });
+
+test('damaged saved data and backups are handled part by part', async () => {
+  const V = await import('./clean.js'); let n = 0; const id = () => 'new' + ++n, now = new Date(2026, 11, 22), ok = { id: 'a-1', title: 'Milk', date: '2026-12-23', time: '09:00', repeat: 'none', lead: '0', notes: '', done: [] };
+  assert.deepEqual(V.savedTasks([ok], id, now), { tasks: [ok], lost: 0 }); assert.deepEqual(V.savedTasks(null, id, now), { tasks: [], lost: 0 });
+  const r = V.savedTasks([null, ok, { title: 'Eggs', date: '2026-99-99', time: '99:99' }, 5], id, now); assert.equal(r.lost, 2); assert.deepEqual(r.tasks.map(t => [t.title, t.date, t.time]), [['Milk', '2026-12-23', '09:00'], ['Eggs', '2026-12-22', '']]);
+  assert.equal(V.savedTasks({}, id, now).lost, 1); assert.equal(V.realDate('2026-02-29'), false); assert.equal(V.realDate('2028-02-29'), true);
+  assert.deepEqual(V.cleanApps([{ name: [], url: 'https://a.com' }, { name: 'x', url: 5 }, null, { name: 'Bad', url: 'javascript:1' }, { name: 'Mail', url: 'mailto:' }]).map(a => a.name), ['Mail']);
+  assert.equal(V.cleanWeather({ current: {} }), null); assert.equal(V.cleanWeather({ utc_offset_seconds: 0, current: { temperature_2m: 1 }, daily: {} }), null);
+  assert.deepEqual(V.cleanUK({ at: 1, news: [null, { text: 'Hi', url: 'https://b' }], warnings: [null] }), { at: 1, news: [{ text: 'Hi', url: 'https://b' }], warnings: [] }); assert.equal(V.cleanUK({ news: 5 }), null);
+  const p = { unit: 'c', place: { name: 'London', lat: 1, lon: 2 } }; assert.deepEqual(V.cleanPrefs({ place: { name: 5 }, mute: true }, p), { ...p, mute: true }); assert.equal(V.cleanPrefs({ place: null }, p).place, null); assert.deepEqual(V.cleanPrefs([], p), p);
+  assert.equal(V.readBackup({ tasks: [] }, id), null); assert.equal(V.readBackup([], id), null);
+  const b = V.readBackup({ daybook: 1, tasks: [ok, { ...ok, title: 'Newer' }, { title: 'x', date: 'never' }, { ...ok, id: 'x\nATTENDEE:me' }] }, id); assert.equal(b.skipped, 1); assert.equal(b.tasks.length, 2); assert.match(b.tasks[1].id, /^new\d+$/);
+  assert(!/\nATTENDEE/.test(C.toICS([{ ...ok, id: 'x\r\nATTENDEE:me', notes: 'a\rATTENDEE:me' }]).replace(/\r/g, '\n'))); assert.equal(C.safeUrl(5), null); assert.equal(V.webLink('http://a'), null);
+});

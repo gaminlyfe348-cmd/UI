@@ -5,15 +5,24 @@ import { QUOTES, FACTS, PRESETS } from './content.js';
 import * as P from './posts.js';
 import * as H from './hearts.js';
 import { help } from './help.js';
+import * as V from './clean.js';
 
 /* ---------- storage ---------- */
 const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 const load = (k, d) => { try { return JSON.parse(localStorage.getItem('daybook.' + k)) ?? d; } catch { return d; } };
 const save = (k, v) => { try { localStorage.setItem('daybook.' + k, JSON.stringify(v)); return true; } catch { toast('Couldn’t save: this browser’s storage is full or turned off.'); return false; } };
-let tasks = load('tasks', []);
-let apps = load('apps', IOS ? [{ ...PRESETS[0], url: 'message://' }, ...PRESETS.slice(1, 4), PRESETS.find(p => p.name === 'Apple Weather')] : PRESETS.slice(0, 4));
-let prefs = { unit: 'c', place: { name: 'London', lat: 51.51, lon: -.13 }, ...load('prefs', {}) };
-let weather = load('weather', null), daily = load('daily', {}), uk = load('uk', null);
+const saveAll = o => { // all of it or none of it
+  const old = Object.keys(o).map(k => ['daybook.' + k, localStorage.getItem('daybook.' + k)]);
+  try { for (const k in o) localStorage.setItem('daybook.' + k, JSON.stringify(o[k])); return true; }
+  catch { for (const [k] of old) localStorage.removeItem(k); for (const [k, v] of old) if (v !== null) localStorage.setItem(k, v); return false; }
+};
+const newId = () => crypto.randomUUID?.() ?? Date.now().toString(36) + Math.random().toString(36).slice(2);
+const DAMAGED = {}, read = V.savedTasks(load('tasks', localStorage.getItem('daybook.tasks') && DAMAGED), newId), damaged = read.lost > 0;
+if (damaged) try { localStorage.setItem('daybook.tasks-damaged', localStorage.getItem('daybook.tasks')); } catch { /* no room for the untouched copy */ }
+let tasks = read.tasks;
+let apps = load('apps', null); apps = Array.isArray(apps) ? V.cleanApps(apps) : (IOS ? [{ ...PRESETS[0], url: 'message://' }, ...PRESETS.slice(1, 4), PRESETS.find(p => p.name === 'Apple Weather')] : PRESETS.slice(0, 4));
+let prefs = V.cleanPrefs(load('prefs', {}), { unit: 'c', place: { name: 'London', lat: 51.51, lon: -.13 } });
+let weather = V.cleanWeather(load('weather', null)), daily = V.cleanDaily(load('daily', {})), uk = V.cleanUK(load('uk', null));
 let posts = P.cleanPosts(load('posts', null)), postDay = Math.max(0, P.planDay(posts.start, C.keyOf(new Date())));
 let hearts = H.cleanHearts(load('hearts', null));
 let tab = 'today', sel = C.keyOf(new Date()), month = sel.slice(0, 7), shift = { q: 0, h: 0 }, weatherError = '';
@@ -21,7 +30,6 @@ let tab = 'today', sel = C.keyOf(new Date()), month = sel.slice(0, 7), shift = {
 let look = applyLook(LOOK);
 
 /* ---------- helpers ---------- */
-const newId = () => crypto.randomUUID?.() ?? Date.now().toString(36) + Math.random().toString(36).slice(2);
 const $ = s => document.querySelector(s);
 function h(tag, props = {}, ...kids) { // text is always set as text, never parsed as HTML
   const el = document.createElement(tag);
@@ -50,7 +58,7 @@ const ICONS = {
   film: '<rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M10 9l5 3-5 3z"/>',
   plus: '<path d="M12 5v14M5 12h14"/>', check: '<path d="M5 12.500l4.500 4.500L19 7.500"/>', left: '<path d="M14.500 5l-7 7 7 7"/>', right: '<path d="M9.500 5l7 7-7 7"/>',
 };
-function icon(n) { const s = document.createElement('span'); s.innerHTML = `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${ICONS[n] || ICONS.link}</svg>`; return s.firstChild; }
+function icon(n) { const s = document.createElement('span'); s.innerHTML = `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${Object.hasOwn(ICONS, n) ? ICONS[n] : ICONS.link}</svg>`; return s.firstChild; }
 let toastT; function toast(m, ms = 4000) { const t = $('#toast'); t.textContent = m; t.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), ms); }
 async function getJSON(url, tries = 2) {
   let r;
@@ -75,7 +83,7 @@ async function refreshWeather(force) {
   try {
     const q = new URLSearchParams({ latitude: p.lat, longitude: p.lon, current: 'temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m,is_day', hourly: 'temperature_2m,weather_code,precipitation_probability,is_day', daily: 'weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset', timezone: 'auto', timeformat: 'unixtime', forecast_days: 7, models: 'ukmo_seamless' }); // The Met Office's own forecast model
     const w = await getJSON('https://api.open-meteo.com/v1/forecast?' + q);
-    if (typeof w.current?.temperature_2m !== 'number' || !w.daily) throw new Error('Unexpected reply');
+    if (!V.cleanWeather(w)) throw new Error('Unexpected reply');
     const full = w.daily.time.map((_, i) => i).filter(i => w.daily.weather_code[i] !== null && w.daily.temperature_2m_max[i] !== null); // the last day is often incomplete
     for (const k in w.daily) w.daily[k] = full.map(i => w.daily[k][i]);
     if (p !== prefs.place) return;
@@ -86,14 +94,14 @@ async function refreshWeather(force) {
 }
 // Gathered every 30 minutes by .github/workflows/uk.yml
 async function refreshUK() {
-  try { const j = await getJSON('https://raw.githubusercontent.com/gaminlyfe348-cmd/UI/data/uk.json'); if (!Array.isArray(j.news) || !Array.isArray(j.warnings)) return; uk = j; save('uk', uk); redraw(); } catch { /* keep the last copy */ }
+  try { const j = V.cleanUK(await getJSON('https://raw.githubusercontent.com/gaminlyfe348-cmd/UI/data/uk.json')); if (!j) return; uk = j; save('uk', uk); redraw(); } catch { /* keep the last copy */ }
 }
 async function refreshDaily() {
   refreshUK(); const key = C.keyOf(new Date()), [, m, d] = key.split('-');
   if (daily.key !== key) { daily = { key }; shift = { q: 0, h: 0 }; }
   const base = 'https://en.wikipedia.org/api/rest_v1/feed/';
   await Promise.all([
-    daily.events || getJSON(`${base}onthisday/events/${m}/${d}`).then(j => { daily.events = j.events.map(e => ({ year: e.year, text: e.text, url: e.pages?.[0]?.content_urls?.mobile?.page })); }).catch(() => {}),
+    daily.events || getJSON(`${base}onthisday/events/${m}/${d}`).then(j => { daily.events = j.events.map(e => ({ year: e.year, text: e.text, url: e.pages?.[0]?.content_urls?.mobile?.page })); daily = V.cleanDaily(daily); }).catch(() => {}),
   ]);
   save('daily', daily); redraw();
 }
@@ -157,27 +165,27 @@ function today() {
   const key = C.keyOf(new Date()), list = C.tasksOn(tasks, key), left = list.filter(t => !C.isDone(t, key)).length;
   const q = QUOTES[C.dailyIndex(key, QUOTES.length, shift.q)], live = daily.key === key && daily.events?.length, facts = live ? daily.events : FACTS, f = facts[C.dailyIndex(key, facts.length, shift.h)];
   const sec = (name, act, ...k) => h('section', { class: 'sec' }, h('div', { class: 'head' }, h('h2', {}, name), act), ...k), btn = (t, fn) => h('button', { class: 'link', onclick: fn }, t);
-  const out = [sky()], S = {};
+  const out = [part(sky, 'The sky')], S = {};
   // Old warnings could mislead, so they are dropped after three hours.
   const warn = uk && Date.now() - uk.at < 108e5 ? uk.warnings : [];
   if (warn.length) out.push(h('section', { class: 'sec' }, warn.slice(0, 4).map(a => h('a', { class: 'alert', href: C.safeUrl(a.url), target: '_blank', rel: 'noopener' }, h('b', {}, a.title), h('span', { class: 'small' }, a.text)))));
-  S.tasks = sec(list.length ? (left ? `${left} to do today` : 'All done today') : 'Today', btn('Add task', () => taskSheet()), taskList(key, 'Nothing planned. Add a task and it will show up here.', C.overdue(tasks, key)));
+  S.tasks = part(() => sec(list.length ? (left ? `${left} to do today` : 'All done today') : 'Today', btn('Add task', () => taskSheet()), taskList(key, 'Nothing planned. Add a task and it will show up here.', C.overdue(tasks, key))), 'tasks');
   const pd = P.planDay(posts.start, key);
   if (pd >= 0) {
     const all = P.POSTS[pd].map(postOf), next = all.find(p => !p.done);
-    S.posts = sec('GTA 6 posts', btn('Open', () => { postDay = pd; go('posts'); }), h('div', { class: 'card pad' }, h('b', {}, `${all.filter(p => p.done).length} of ${all.length} posted today`), h('p', { class: 'small soft' }, next ? 'Next: ' + P.plainLabel(next.label) : 'Everything is posted.')));
+    S.posts = part(() => sec('GTA 6 posts', btn('Open', () => { postDay = pd; go('posts'); }), h('div', { class: 'card pad' }, h('b', {}, `${all.filter(p => p.done).length} of ${all.length} posted today`), h('p', { class: 'small soft' }, next ? 'Next: ' + P.plainLabel(next.label) : 'Everything is posted.'))), 'posts');
   }
-  S.apps = sec('Apps', btn('Edit', () => go('settings')), appGrid());
-  S.quote = sec('Thought for today', btn('Another', () => { shift.q++; redraw(); }), h('blockquote', {}, q.text), h('p', { class: 'by' }, q.by));
-  S.history = sec(live ? 'On this day' : 'From history', btn('Another', () => { shift.h++; redraw(); }), h('div', { class: 'card pad' }, h('div', { class: 'fact' }, h('b', { class: 'num' }, f.year < 0 ? `${-f.year} BC` : String(f.year)), h('p', {}, f.text, f.url && [' ', h('a', { href: f.url, target: '_blank', rel: 'noopener' }, 'Read more')]))));
+  S.apps = part(() => sec('Apps', btn('Edit', () => go('settings')), appGrid()), 'apps');
+  S.quote = part(() => sec('Thought for today', btn('Another', () => { shift.q++; redraw(); }), h('blockquote', {}, q.text), h('p', { class: 'by' }, q.by)), 'quote');
+  S.history = part(() => sec(live ? 'On this day' : 'From history', btn('Another', () => { shift.h++; redraw(); }), h('div', { class: 'card pad' }, h('div', { class: 'fact' }, h('b', { class: 'num' }, f.year < 0 ? `${-f.year} BC` : String(f.year)), h('p', {}, f.text, V.webLink(f.url) && [' ', h('a', { href: V.webLink(f.url), target: '_blank', rel: 'noopener' }, 'Read more')])))), 'history');
   if (weather) {
     const D = weather.daily;
-    S.week = sec('This week', null, h('div', { class: 'card week num' }, D.time.map((x, i) => {
+    S.week = part(() => sec('This week', null, h('div', { class: 'card week num' }, D.time.map((x, i) => {
       const name = new Date((x + weather.utc_offset_seconds) * 1000).toLocaleDateString([], { weekday: 'long', timeZone: 'UTC' }), r = D.precipitation_probability_max[i];
       return h('div', {}, h('span', {}, i ? name : 'Today'), icon(C.weatherOf(D.weather_code[i])[1]), h('span', { class: 'soft small' }, r ? r + '%' : ''), h('span', {}, `${deg(D.temperature_2m_max[i])} / ${deg(D.temperature_2m_min[i])}`));
-    })), h('p', { class: 'small soft', style: 'margin-top:8px' }, `${prefs.place.name}. Wind ${wind(weather.current.wind_speed_10m)}, humidity ${weather.current.relative_humidity_2m}%. Met Office forecast. ${weatherError ? weatherError + ' Last updated' : 'Updated'} ${new Date(weather.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}.`));
+    })), h('p', { class: 'small soft', style: 'margin-top:8px' }, `${prefs.place.name}. Wind ${wind(weather.current.wind_speed_10m)}, humidity ${weather.current.relative_humidity_2m}%. Met Office forecast. ${weatherError ? weatherError + ' Last updated' : 'Updated'} ${new Date(weather.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}.`)), 'week');
   }
-  if (uk?.news?.length) S.news = sec('UK news', null, h('div', { class: 'card news' }, uk.news.slice(0, 6).map(n => h('a', { href: C.safeUrl(n.url), target: '_blank', rel: 'noopener' }, n.text))), h('p', { class: 'small soft', style: 'margin-top:8px' }, `From BBC News, collected ${new Date(uk.at).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' })}.`));
+  if (uk?.news?.length) S.news = part(() => sec('UK news', null, h('div', { class: 'card news' }, uk.news.slice(0, 6).map(n => h('a', { href: C.safeUrl(n.url), target: '_blank', rel: 'noopener' }, n.text))), h('p', { class: 'small soft', style: 'margin-top:8px' }, `From BBC News, collected ${new Date(uk.at).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' })}.`)), 'news');
   return out.concat(look.order.filter(k => S[k] && !look.hidden.includes(k)).map(k => S[k]));
 }
 
@@ -259,25 +267,25 @@ function settings() {
     sec('Reminders', h('div', { class: 'card' }, row('Notifications while Ui is open', perm === 'granted' ? 'On' : perm === 'default' ? btn('Turn on', askNotify) : h('span', { class: 'soft' }, perm === 'denied' ? 'Blocked' : 'Unavailable'))), h('p', { class: 'small soft', style: 'margin-top:8px' }, 'To be alerted when Ui is closed, open a task and add it to your phone’s calendar.')),
     look.buddy && sec('Cattings', h('div', { class: 'card' }, row('Hearts', heartRow()), row('Walk around by himself', btn(wanders() ? 'On' : 'Off', () => { prefs.wander = !wanders(); save('prefs', prefs); dressBuddy(); redraw(); })), prefs.wander === undefined && lessMotion.matches && h('p', { class: 'pad small soft' }, 'Off because your phone has Reduce Motion on. Turn it on here to let him walk anyway.'))),
     sec('App shortcuts', h('div', { class: 'card' }, apps.map((a, i) => row(a.name, i > 0 && btn('Move up', () => { [apps[i - 1], apps[i]] = [apps[i], apps[i - 1]]; save('apps', apps); redraw(); }), btn('Edit', () => appSheet(i)))), row('', btn('Add an app', () => appSheet())))),
-    sec('Backup', h('div', { class: 'stack' }, h('p', { class: 'small soft' }, 'Your tasks and Cattings’ hearts are stored only on this phone. Save a copy now and then.'), h('button', { class: 'btn alt', onclick: () => share(new File([JSON.stringify({ daybook: 1, tasks, apps, posts, hearts }, null, 1)], 'ui-backup.json', { type: 'application/json' })) }, 'Save a backup'), h('button', { class: 'btn alt', onclick: restore }, 'Restore a backup'))),
+    backup(),
     h('p', { class: 'sec small soft' }, 'Cattings answers from the WordNet dictionary and Wikipedia. Ask Claude opens claude.ai with your own account. Forecasts use the Met Office model through Open-Meteo. Weather warnings by the Met Office, news by BBC News, history from Wikipedia.')];
 }
+function backup() { return h('section', { class: 'sec' }, h('div', { class: 'head' }, h('h2', {}, 'Backup')), h('div', { class: 'stack' }, h('p', { class: 'small soft' }, 'Your tasks and Cattings’ hearts are stored only on this phone. Save a copy now and then.'), h('button', { class: 'btn alt', onclick: () => share(new File([JSON.stringify({ daybook: 1, tasks, apps, posts, hearts }, null, 1)], 'ui-backup.json', { type: 'application/json' })) }, 'Save a backup'), h('button', { class: 'btn alt', onclick: restore }, 'Restore a backup'))); }
 async function askNotify() { const p = await Notification.requestPermission(); toast(p === 'granted' ? 'Notifications are on' : 'Notifications are off'); redraw(); }
 const REPEATS = [['none', 'Never'], ['daily', 'Every day'], ['weekdays', 'Weekdays'], ['weekly', 'Every week'], ['monthly', 'Every month'], ['yearly', 'Every year']];
 const LEADS = [['0', 'At the time'], ['10', '10 minutes before'], ['30', '30 minutes before'], ['60', '1 hour before'], ['off', 'No reminder']];
-const cleanTask = t => t && typeof t.title === 'string' && t.title.trim() && /^\d{4}-\d\d-\d\d$/.test(t.date) ? { id: String(t.id || newId()), title: t.title.slice(0, 200), date: t.date, time: /^\d\d:\d\d$/.test(t.time) ? t.time : '', repeat: REPEATS.some(r => r[0] === t.repeat) ? t.repeat : 'none', lead: LEADS.some(l => l[0] === String(t.lead)) ? String(t.lead) : '0', notes: String(t.notes || ''), done: Array.isArray(t.done) ? t.done.filter(k => typeof k === 'string') : [] } : null;
 function restore() {
   const i = h('input', { type: 'file', accept: '.json,application/json' });
   i.onchange = async () => {
-    try {
-      const j = JSON.parse(await i.files[0].text()); if (!j.daybook || !Array.isArray(j.tasks)) throw 0;
-      const inc = j.tasks.map(cleanTask).filter(Boolean), ids = new Set(inc.map(t => t.id));
-      tasks = [...tasks.filter(t => !ids.has(t.id)), ...inc]; save('tasks', tasks);
-      if (Array.isArray(j.apps)) { apps = j.apps.filter(a => a?.name && C.safeUrl(a.url)).map(a => ({ name: String(a.name), url: a.url, icon: ICONS[a.icon] ? a.icon : undefined })); save('apps', apps); }
-      if (j.posts) { posts = P.cleanPosts(j.posts); save('posts', posts); }
-      if (j.hearts) { hearts = H.mergeHearts(hearts, j.hearts); save('hearts', hearts); }
-      redraw(); toast(`Restored ${inc.length} task${inc.length === 1 ? '' : 's'}`);
-    } catch { toast('That file isn’t a Ui backup.'); }
+    let j, b; try { j = JSON.parse(await i.files[0].text()); b = V.readBackup(j, newId); } catch { b = null; }
+    if (!b) return toast('That file isn’t a Ui backup.');
+    const ids = new Set(b.tasks.map(t => t.id)), next = { tasks: [...tasks.filter(t => !ids.has(t.id)), ...b.tasks] }, links = V.cleanApps(j.apps), same = x => JSON.stringify(x.map(a => [a.name, a.url]));
+    // Shortcuts can lead anywhere, so the owner sees where before they are replaced.
+    if (links.length && same(links) !== same(apps) && confirm(`Replace your app shortcuts with these?\n${links.map(a => `${a.name}: ${a.url.slice(0, 60)}`).join('\n')}`)) next.apps = links;
+    if (j.posts) next.posts = P.cleanPosts(j.posts); if (j.hearts) next.hearts = H.mergeHearts(hearts, j.hearts);
+    if (!saveAll(next)) return toast('Nothing was restored: this phone’s storage is full or turned off. Your tasks are as they were.', 8000);
+    ({ tasks, apps, posts, hearts } = { tasks, apps, posts, hearts, ...next });
+    redraw(); toast(`Restored ${b.tasks.length} task${b.tasks.length === 1 ? '' : 's'}${b.skipped ? `. ${b.skipped} couldn’t be read` : ''}`);
   };
   i.click();
 }
@@ -294,7 +302,7 @@ const field = (label, name, props = {}) => h('label', {}, label, h('input', { na
 const pick = (label, name, opts, v) => h('label', {}, label, h('select', { name }, opts.map(([k, t]) => h('option', { value: k, selected: k === v }, t))));
 function taskSheet(t, date = C.keyOf(new Date())) {
   const read = () => { const d = Object.fromEntries(new FormData(form)); return { ...d, title: d.title.trim(), notes: d.notes.trim(), id: t?.id || newId(), done: t?.done || [] }; };
-  const store = () => { if (!form.reportValidity()) return null; const n = read(); if (!n.title) { toast('Give the task a name.'); return null; } if (t) tasks[tasks.indexOf(t)] = n; else tasks.push(n); t = n; save('tasks', tasks); redraw(); return n; };
+  const store = () => { if (!form.reportValidity()) return null; const n = read(); if (!n.title) { toast('Give the task a name.'); return null; } if (t) tasks[tasks.indexOf(t)] = n; else tasks.push(n); t = n; const kept = save('tasks', tasks); redraw(); return kept ? n : null; };
   const notes = h('textarea', { name: 'notes', rows: 2 }); notes.value = t?.notes || '';
   const form = h('form', { onsubmit: e => { e.preventDefault(); if (store()) { sheet.close(); toast('Task saved'); } } },
     field('Task', 'title', { required: true, maxlength: 200, value: t?.title || '', autocomplete: 'off' }),
@@ -379,7 +387,7 @@ const shards = {};
 const dict = k => shards[k] ??= fetch(`dict/${k}.json`).then(r => r.ok ? r.json() : null).catch(() => { delete shards[k]; return null; });
 async function wiki(q) {
   const u = new URLSearchParams({ action: 'query', generator: 'search', gsrsearch: q, gsrlimit: 1, prop: 'extracts|info', inprop: 'url', exintro: 1, explaintext: 1, exsentences: 2, format: 'json', formatversion: 2, origin: '*' });
-  const p = (await getJSON('https://en.wikipedia.org/w/api.php?' + u, 1)).query?.pages?.[0]; return p?.extract ? { title: p.title, text: p.extract.replace(/\s*\([^()]*\)/g, '').replace(/\s+/g, ' ').trim(), url: p.fullurl } : null;
+  const p = (await getJSON('https://en.wikipedia.org/w/api.php?' + u, 1)).query?.pages?.[0]; return p?.extract ? { title: p.title, text: p.extract.replace(/\s*\([^()]*\)/g, '').replace(/\s+/g, ' ').trim(), url: V.webLink(p.fullurl) } : null;
 }
 function catContext() {
   const now = new Date(), key = C.keyOf(now), hm = `${C.pad(now.getHours())}:${C.pad(now.getMinutes())}`, live = daily.key === key && daily.events?.length, facts = live ? daily.events : FACTS, D = weather?.daily, i = weather ? Math.max(0, sunTimes(now).i) : 0;
@@ -392,7 +400,7 @@ let speakN = 0, mouthT, gestureT;
 function speak(text, move) { // moves the mouth, and says it aloud unless muted. A wave, cheer, jump or cheek rub comes first; sleep comes after the words.
   const id = ++speakN, stop = () => { if (id !== speakN) return; speakN++; clearTimeout(mouthT); clearTimeout(gestureT); if (move === 'sleep') act('sleep'); else if (buddy?.move === 'talk') buddy.rest(); };
   const first = ['wave', 'cheer', 'jump', 'rub'].includes(move) && buddy ? buddy.play(move) : 0; clearTimeout(gestureT); if (first) gestureT = setTimeout(() => { if (id === speakN) buddy?.play('talk'); }, first); else buddy?.play('talk');
-  clearTimeout(mouthT); mouthT = setTimeout(stop, Math.min(20000, 900 + text.length * 62));
+  clearTimeout(mouthT); mouthT = setTimeout(stop, first + Math.min(20000, 900 + text.length * 62));
   if (prefs.mute || !('speechSynthesis' in window)) return;
   try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text.replace(/[“”]/g, '')), v = speechSynthesis.getVoices(); u.lang = 'en-GB'; u.voice = v.find(x => /en[-_]GB/i.test(x.lang)) || null; u.pitch = 1.35; u.rate = 1.02; u.onstart = () => { if (id === speakN) { clearTimeout(mouthT); mouthT = setTimeout(stop, 60000); } }; u.onend = u.onerror = stop; speechSynthesis.speak(u); } catch { /* the words are on screen */ }
 }
@@ -412,9 +420,9 @@ function openTalk() {
     if (c?.move) { answer({ say: c.move === 'sleep' ? 'Goodnight…' : 'Watch this!' }); return act(c.move); }
     if (c?.care) return tend(c.care);
     if (c?.tab) { closeTalk(); return go(c.tab); }
-    if (c?.task) { tasks.push({ id: newId(), lead: '0', notes: '', done: [], ...c.task }); save('tasks', tasks); redraw(); const m = `I’ve added “${c.task.title}” for ${c.task.date === key ? 'today' : fmtDay(c.task.date)}${c.task.time ? ' at ' + fmtTime(c.task.time) : ''}${c.task.repeat === 'daily' ? ', every day' : ''}.`; answer({ say: m }); return speak(m); }
+    if (c?.task) { const t = { id: newId(), lead: '0', notes: '', done: [], ...c.task }; tasks.push(t); if (!save('tasks', tasks)) { tasks = tasks.filter(x => x !== t); return answer({ say: 'I couldn’t save that. This phone’s storage for Ui is full or turned off.' }); } redraw(); const m = `I’ve added “${c.task.title}” for ${c.task.date === key ? 'today' : fmtDay(c.task.date)}${c.task.time ? ' at ' + fmtTime(c.task.time) : ''}${c.task.repeat === 'daily' ? ', every day' : ''}.`; answer({ say: m }); return speak(m); }
     line.textContent = 'Let me think…'; act('think');
-    asking = true; const a = await reply(q, { ...catContext(), last }).finally(() => { if (id === turn) asking = false; }); if (id !== turn || talk.hidden) return;
+    asking = true; const a = await (async () => reply(q, { ...catContext(), last }))().catch(() => ({ say: 'Sorry, I got in a tangle. Please ask me again.' })).finally(() => { if (id === turn) asking = false; }); if (id !== turn || talk.hidden) return;
     last = a; answer(a); if (a.move === 'quiet') hush(); else speak(a.say, a.move);
   }
   const meter = h('button', { class: 'meter', type: 'button', onclick: () => { turn++; asking = false; answer({ say: H.heartLine(hearts.points) }); } }, heartRow(), h('span', { class: 'small soft' }, H.level(hearts.points).name));
@@ -445,12 +453,15 @@ matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => dres
 
 /* ---------- shell ---------- */
 const TABS = [['today', 'Today', 'home', today], ['calendar', 'Calendar', 'cal', calendar], ['posts', 'Posts', 'film', postsTab], ['compass', 'Compass', 'compass', compass], ['settings', 'Settings', 'gear', settings]];
+// A part that can't be drawn is left out, so the rest of the page still opens.
+function part(draw, name) { try { return draw(); } catch (e) { console.error(name, e); return null; } }
 function redraw() {
-  const y = scrollY, x = $('.hours')?.scrollLeft; $('#view').replaceChildren(...TABS.find(t => t[0] === tab)[3]().filter(Boolean)); scrollTo(0, y); if (x) $('.hours')?.scrollTo(x, 0);
+  const y = scrollY, x = $('.hours')?.scrollLeft; let page; try { page = TABS.find(t => t[0] === tab)[3](); } catch (e) { console.error(e); page = [h('header', { class: 'title' }, h('h1', {}, 'This page couldn’t open')), h('p', { class: 'sec soft' }, 'Your tasks are still saved. Please keep a backup, then close Ui and open it again.'), backup()]; }
+  $('#view').replaceChildren(...page.filter(Boolean)); scrollTo(0, y); if (x) $('.hours')?.scrollTo(x, 0);
   $('#tabs').replaceChildren(...TABS.map(([id, name, ic]) => h('button', { 'aria-current': id === tab ? 'page' : null, onclick: () => go(id) }, icon(ic), name)));
 }
 function go(id) { tab = id; redraw(); scrollTo(0, 0); placeBuddy(); }
-let sent = load('sent', []);
+let sent = load('sent', []); if (!Array.isArray(sent)) sent = [];
 function remind() {
   for (const { t, id } of C.dueReminders(tasks, new Date(), sent)) {
     sent = [...sent, id].slice(-200); save('sent', sent);
@@ -463,14 +474,14 @@ function tick() {
   remind(); if (owed && settled()) newHeart(); const n = new Date(); if (n.getMinutes() === minute) return; const together = minute >= 0; minute = n.getMinutes();
   if (together && !document.hidden && buddy && !bub.hidden && gain('time').grew) { if (settled()) newHeart(); else owed = true; }
   const k = C.keyOf(n); if (k !== dayKey) { if (sel === dayKey) { sel = k; month = k.slice(0, 7); } dayKey = k; refreshDaily(); redraw(); }
-  else if (tab === 'today') { const s = $('.sky'), x = $('.hours')?.scrollLeft; s?.replaceWith(sky()); buddy?.set({ night: isNight() }); if (x) $('.hours')?.scrollTo(x, 0); }
+  else if (tab === 'today') { const s = $('.sky'), x = $('.hours')?.scrollLeft; s?.replaceWith(part(sky, 'The sky') || ''); buddy?.set({ night: isNight() }); if (x) $('.hours')?.scrollTo(x, 0); }
   if (n.getMinutes() % 15 === 0) refreshUK();
   refreshWeather();
 }
 addEventListener('look', e => { look = applyLook(e.detail); redraw(); dressBuddy(); });
 addEventListener('buddy', e => act(e.detail));
 if (['#calendar', '#posts', '#compass'].includes(location.hash)) tab = location.hash.slice(1);
-redraw(); tick(); setInterval(tick, 1000); refreshDaily(); refreshWeather(true);
+redraw(); if (damaged) toast('Some saved tasks were damaged and couldn’t be read. The rest are here.', 9000); tick(); setInterval(tick, 1000); refreshDaily(); refreshWeather(true);
 if (location.hash === '#new') taskSheet();
 startBuddy().then(() => { if (location.hash === '#cattings') openTalk(); });
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { minute = -1; tick(); refreshDaily(); } });
