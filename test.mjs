@@ -51,3 +51,9 @@ test('the cat is unchanged, and depends on nothing in the design', async () => {
   assert.equal(fingerprint(), readFileSync(new URL('./cat/cat.lock', import.meta.url), 'utf8'), 'The cat is locked. Undo changes in cat/, or see cat/README.md.');
   assert.deepEqual([...readFileSync(new URL('./cat/cat.js', import.meta.url), 'utf8').matchAll(/^import .* from '(.*)'/gm)].map(m => m[1]), ['./three.js']);
 });
+test('the cat rests where it covers nothing people tap', async () => {
+  const { pickSpot, overlap } = await import('./roam.js'), home = { left: 290, right: 370, top: 640, bottom: 740 };
+  const blocks = [{ left: 0, right: 390, top: 500, bottom: 760 }, { left: 200, right: 390, top: 100, bottom: 480 }]; let clear = 0;
+  for (let i = 0; i < 200; i++) { const s = pickSpot(home, { w: 280, h: 580 }, blocks, { x: 0, y: 0 }); assert(s.x <= 0 && s.x >= -280 && s.y <= 0 && s.y >= -580); if (!s.cost) clear++; }
+  assert(clear > 180, String(clear)); assert.equal(overlap({ left: 0, right: 2, top: 0, bottom: 2 }, { left: 1, right: 3, top: 1, bottom: 3 }), 1);
+});
