@@ -33,7 +33,7 @@ export async function reply(raw, ctx) {
   const say = (text, move, extra) => ({ say: text, move, ...extra });
   if (has(/^(hi|hello|hey|hiya|good (morning|afternoon|evening)|meow|miaow|cattings)\b/) && s.split(' ').length < 5) return say(pick(['Meow! Hello. It’s lovely to see you.', 'Hello! I was hoping you’d visit.', 'Hi there. I’m wide awake and ready to help.'], r), 'wave');
   if (has(/\bhow are you|how('s| is) it going|are you (ok|okay|alright|well)\b/)) return say(pick(['I’m very well, thank you. I found a warm spot on your screen.', 'Purrfectly fine, thanks. How is your day going?', 'A little sleepy, but happy to be here with you.'], r));
-  if (has(/(what('s| is) your name|who are you|what are you)\b/)) return say('I’m Cattings, your tabby cat. I look after your tasks, and I know the weather, the news and 75,000 English words.', 'wave');
+  if (has(/(what('s| is) your name|who are you|what are you)\b/)) return say('I’m Cattings, your tabby cat in the black shades. I look after your tasks, and I know the weather, the news and 75,000 English words.', 'wave');
   if (has(/are you (an? )?(ai|real|robot|claude|human|alive)|who made you/)) return say('I’m a cat made of code. I answer from rules, a dictionary and Wikipedia, so I don’t really think. Claude built me, and I can pass harder questions to Claude.');
   if (has(/what can you do|^help$|how do (i|you) use/)) return say('Ask me about your tasks, the weather, the news, a word’s meaning, a sum, or a person, place or thing. You can also say “remind me to call Mum at 5”, or tell me to dance.');
   if (has(/\b(thanks|thank you|cheers|good (cat|boy|girl|kitty)|well done)\b/)) return say(pick(['You’re welcome. Purr.', 'Any time. That made my tail swish.', 'Happy to help.'], r), 'cheer');
