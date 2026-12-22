@@ -202,3 +202,13 @@ test('hunger rises slowly, food brings it down, and hearts never go down', async
   assert.deepEqual(C.parseCommand('show me your stats'), { tab: 'stats' }); assert.deepEqual(C.parseCommand('Cattings stats'), { tab: 'stats' });
   const { reply } = await import('./brain.js'); assert.match((await reply('Are you hungry?', { hunger: S.hungerLine(95), day: [], tomorrow: [], news: [] })).say, /hungry/);
 });
+test('the daily treat is always found, once a day, and a missed day costs nothing', async () => {
+  const T = await import('./treat.js'); let f = T.cleanFinds(null, '2026-12-22'), r; assert.equal(T.daysTogether(f.met, '2026-12-22'), 1); assert.equal(new Set(T.FINDS.map(x => x.id)).size, T.FINDS.length);
+  for (let i = 0; i < T.FINDS.length; i++) { const day = C.addDays('2026-12-22', i * 9); r = T.openPresent(f, day); assert(r.isNew); f = r.finds; assert.equal(T.openPresent(f, day).find, null, 'one a day'); }
+  assert.equal(Object.keys(f.got).length, T.FINDS.length, 'days off lose nothing'); r = T.openPresent(f, '2028-01-01'); assert.equal(r.isNew, false); assert.equal(r.finds.got[r.find.id], 2);
+  for (const x of [0, .5, .999]) { const g = T.hide('2026-12-22', () => x); assert(g.at >= 0 && g.at <= 2 && !g.tried.length); }
+  assert.equal(T.daysTogether('2026-03-28', '2026-03-30'), 3); const m = T.mergeFinds(r.finds, { met: '2025-01-01', got: { leaf: 1 } }, '2028-01-01'); assert.equal(m.met, '2025-01-01'); assert.equal(Object.keys(m.got).length, T.FINDS.length); assert.equal(m.got[r.find.id], 2);
+  for (const bad of ['x', [], { got: { leaf: -1, hat: 4 }, met: '2099-01-01', day: 5 }, { got: null }]) assert.deepEqual(T.cleanFinds(bad, '2026-12-22'), { met: '2026-12-22', day: '', got: {} });
+  assert.doesNotMatch([...T.EMPTY, ...T.FINDS.map(x => x.line)].join(' '), /miss(ed)? you|where (have|were) you|lonely|forgot|streak|\bsad\b/i, 'no guilt');
+  assert.deepEqual(C.parseCommand('Today’s treat'), { tab: 'stats' });
+});

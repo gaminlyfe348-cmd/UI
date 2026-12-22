@@ -7,6 +7,7 @@ import * as H from './hearts.js';
 import { help } from './help.js';
 import * as V from './clean.js';
 import * as S from './stats.js';
+import * as T from './treat.js';
 
 /* ---------- storage ---------- */
 const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
@@ -27,6 +28,7 @@ let prefs = V.cleanPrefs(load('prefs', {}), { unit: 'c', place: { name: 'London'
 let weather = V.cleanWeather(load('weather', null)), daily = V.cleanDaily(load('daily', {})), uk = V.cleanUK(load('uk', null));
 let posts = P.cleanPosts(load('posts', null)), postDay = Math.max(0, P.planDay(posts.start, C.keyOf(new Date())));
 let hearts = H.cleanHearts(load('hearts', null)), hunger = S.cleanHunger(load('hunger', null));
+let finds = T.cleanFinds(load('finds', null), C.keyOf(new Date())), game = null; if (!load('finds', null)?.met) save('finds', finds);
 let tab = 'today', sel = C.keyOf(new Date()), month = sel.slice(0, 7), shift = { q: 0, h: 0 }, weatherError = '';
 
 let look = applyLook(LOOK);
@@ -57,6 +59,7 @@ const ICONS = {
   home: '<path d="M4 11l8-7 8 7v9h-5.500v-6h-5v6H4z"/>', cal: '<rect x="3.500" y="5" width="17" height="15.500" rx="2.500"/><path d="M3.500 10h17M8 2.800V6M16 2.800V6"/>',
   compass: '<circle cx="12" cy="12" r="9"/><path d="M15.500 8.500l-2 5-5 2 2-5z"/>', gear: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',
   fish: '<path d="M2.500 12c3-5 9.500-6.500 14-1.800L21.500 6.500v11l-5-3.700C12 18.500 5.500 17 2.500 12z"/>', heart: '<path d="M12 20.3C5.500 15.700 3 12.300 3 8.900A4.700 4.700 0 0 1 7.700 4.200c1.800 0 3.400 1 4.300 2.500.9-1.500 2.500-2.500 4.300-2.500A4.700 4.700 0 0 1 21 8.900c0 3.400-2.500 6.800-9 11.400z"/>',
+  box: '<path d="M4 9.5h16V20H4zM3 6h18v3.5H3zM12 6v14M12 6C9 6 7 5 7.5 3.5S11 3 12 6c1-3 4-4 4.5-2.5S15 6 12 6z"/>', boxopen: '<path d="M4 11h16v9H4zM4 11L2 7.5l8-1.5M20 11l2-3.5-8-1.5"/>',
   film: '<rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M10 9l5 3-5 3z"/>',
   plus: '<path d="M12 5v14M5 12h14"/>', check: '<path d="M5 12.500l4.500 4.500L19 7.500"/>', left: '<path d="M14.500 5l-7 7 7 7"/>', right: '<path d="M9.500 5l7 7-7 7"/>',
 };
@@ -272,7 +275,7 @@ function settings() {
     backup(),
     h('p', { class: 'sec small soft' }, 'Cattings answers from the WordNet dictionary and Wikipedia. Ask Claude opens claude.ai with your own account. Forecasts use the Met Office model through Open-Meteo. Weather warnings by the Met Office, news by BBC News, history from Wikipedia.')];
 }
-function backup() { return h('section', { class: 'sec' }, h('div', { class: 'head' }, h('h2', {}, 'Backup')), h('div', { class: 'stack' }, h('p', { class: 'small soft' }, 'Your tasks and Cattings’ hearts are stored only on this phone. Save a copy now and then.'), h('button', { class: 'btn alt', onclick: () => share(new File([JSON.stringify({ daybook: 1, tasks, apps, posts, hearts, hunger }, null, 1)], 'ui-backup.json', { type: 'application/json' })) }, 'Save a backup'), h('button', { class: 'btn alt', onclick: restore }, 'Restore a backup'))); }
+function backup() { return h('section', { class: 'sec' }, h('div', { class: 'head' }, h('h2', {}, 'Backup')), h('div', { class: 'stack' }, h('p', { class: 'small soft' }, 'Your tasks and Cattings’ hearts are stored only on this phone. Save a copy now and then.'), h('button', { class: 'btn alt', onclick: () => share(new File([JSON.stringify({ daybook: 1, tasks, apps, posts, hearts, hunger, finds }, null, 1)], 'ui-backup.json', { type: 'application/json' })) }, 'Save a backup'), h('button', { class: 'btn alt', onclick: restore }, 'Restore a backup'))); }
 async function askNotify() { const p = await Notification.requestPermission(); toast(p === 'granted' ? 'Notifications are on' : 'Notifications are off'); redraw(); }
 const REPEATS = [['none', 'Never'], ['daily', 'Every day'], ['weekdays', 'Weekdays'], ['weekly', 'Every week'], ['monthly', 'Every month'], ['yearly', 'Every year']];
 const LEADS = [['0', 'At the time'], ['10', '10 minutes before'], ['30', '30 minutes before'], ['60', '1 hour before'], ['off', 'No reminder']];
@@ -286,8 +289,9 @@ function restore() {
     if (links.length && same(links) !== same(apps) && confirm(`Replace your app shortcuts with these?\n${links.map(a => `${a.name}: ${a.url.slice(0, 60)}`).join('\n')}`)) next.apps = links;
     if (j.posts) next.posts = P.cleanPosts(j.posts); if (j.hearts) next.hearts = H.mergeHearts(hearts, j.hearts);
     const meal = S.cleanHunger(j.hunger); if (j.hunger && meal.at > hunger.at) next.hunger = meal;
+    if (j.finds) next.finds = T.mergeFinds(finds, j.finds, C.keyOf(new Date()));
     if (!saveAll(next)) return toast('Nothing was restored: this phone’s storage is full or turned off. Your tasks are as they were.', 8000);
-    ({ tasks, apps, posts, hearts, hunger } = { tasks, apps, posts, hearts, hunger, ...next });
+    ({ tasks, apps, posts, hearts, hunger, finds } = { tasks, apps, posts, hearts, hunger, finds, ...next });
     redraw(); toast(`Restored ${b.tasks.length} task${b.tasks.length === 1 ? '' : 's'}${b.skipped ? `. ${b.skipped} couldn’t be read` : ''}`);
   };
   i.click();
@@ -388,9 +392,24 @@ function statCards() {
   const sec = (t, side, ...k) => h('section', { class: 'sec' }, h('div', { class: 'head' }, h('h2', {}, t), h('span', { class: 'soft' }, side)), h('div', { class: 'card' }, ...k)), row = (a, b) => h('div', { class: 'row' }, h('span', {}, a), h('span', { class: 'soft', style: 'flex:none' }, b));
   const bar = (label, value) => h('div', { class: 'bar', role: 'meter', 'aria-label': label, 'aria-valuemin': 0, 'aria-valuemax': 100, 'aria-valuenow': value }, h('i', { style: `width:${value}%` }));
   const count = k => `${today[k] || 0} of ${H.CARE[k].daily}`;
-  return [sec('Hearts', l.name, h('div', { class: 'pad big' }, heartRow()), row('Next heart', l.full === 5 ? 'All full' : `${Math.round(l.part * 100)}% there`)),
+  return [treat(sec, row), sec('Hearts', l.name, h('div', { class: 'pad big' }, heartRow()), row('Next heart', l.full === 5 ? 'All full' : `${Math.round(l.part * 100)}% there`)),
     sec('Hunger', S.hungerWord(hungry), h('div', { class: 'pad' }, bar(`Hunger, ${S.hungerWord(hungry).toLowerCase()}`, hungry)), row('Last fed', S.ago(hunger.fed))),
     sec('Today', 'What fills his hearts', row('Meals', count('feed')), row('Pats', count('pat')), row('Games', count('play')), row('Minutes together', count('time')))];
+}
+// One present a day, hidden in one of three boxes, and a shelf that only ever grows
+function treat(sec, row) {
+  const today = C.keyOf(new Date()), got = T.FINDS.filter(f => finds.got[f.id]), days = T.daysTogether(finds.met, today), open = T.waiting(finds, today); if (open && game?.day !== today) game = T.hide(today);
+  return sec('Today’s treat', open ? 'Which box is it in?' : 'Found it!',
+    open ? h('div', { class: 'boxes' }, [0, 1, 2].map(i => { const tried = game.tried.includes(i); return h('button', { class: tried ? 'box empty' : 'box', disabled: tried, 'aria-label': `Box ${i + 1}${tried ? ', empty' : ''}`, onclick: () => peek(i) }, icon(tried ? 'boxopen' : 'box')); }))
+      : h('p', { class: 'pad soft' }, 'He’s already planning tomorrow’s.'),
+    got.length > 0 && h('ul', { class: 'shelf', 'aria-label': 'His shelf' }, got.map(f => h('li', {}, h('button', { 'aria-label': `${f.name}${finds.got[f.id] > 1 ? `, ${finds.got[f.id]} of them` : ''}`, onclick: () => tellCare(`${f.name[0].toUpperCase() + f.name.slice(1)}. ${f.line}`) }, f.art)))),
+    row('Presents found', `${got.length} of ${T.FINDS.length}`), row('Days together', String(days)));
+}
+function peek(i) {
+  hush(); const nth = '#stats .box:not(:disabled)';
+  if (i !== game.at) { game.tried.push(i); act('think'); tellCare(T.EMPTY[Math.floor(Math.random() * T.EMPTY.length)]); freshStats(); return $(nth)?.focus({ preventScroll: true }); }
+  const r = T.openPresent(finds, game.day); if (!r.find || !save('finds', r.finds)) return; finds = r.finds; act(Math.random() < .5 ? 'jump' : 'cheer'); floatUp('heart');
+  tellCare(`You found it! ${r.isNew ? 'It’s' : 'It’s another one:'} ${r.find.name}. ${r.find.line}`); freshStats(); $('#stats .shelf button')?.focus({ preventScroll: true });
 }
 function freshStats() { if (tab === 'stats') $('#stats')?.replaceChildren(...statCards()); }
 function stats() {
@@ -450,8 +469,8 @@ function openTalk() {
     asking = true; const a = await (async () => reply(q, { ...catContext(), last }))().catch(() => ({ say: 'Sorry, I got in a tangle. Please ask me again.' })).finally(() => { if (id === turn) asking = false; }); if (id !== turn || talk.hidden) return;
     last = a; answer(a); if (a.move === 'quiet') hush(); else speak(a.say, a.move);
   }
-  const meter = h('button', { class: 'meter', type: 'button', onclick: () => go('stats') }, heartRow(), h('span', { class: 'small soft' }, H.level(hearts.points).name), h('span', { class: 'link' }, 'Stats'));
-  showCare = text => { turn++; asking = false; you.hidden = true; answer({ say: text }); meter.replaceChildren(heartRow(), h('span', { class: 'small soft' }, H.level(hearts.points).name), h('span', { class: 'link' }, 'Stats')); };
+  const meter = h('button', { class: 'meter', type: 'button', onclick: () => go('stats') }, heartRow(), h('span', { class: 'small soft' }, H.level(hearts.points).name), h('span', { class: 'link' }, T.waiting(finds, C.keyOf(new Date())) ? 'Find today’s treat' : 'Stats'));
+  showCare = text => { turn++; asking = false; you.hidden = true; answer({ say: text }); meter.replaceChildren(heartRow(), h('span', { class: 'small soft' }, H.level(hearts.points).name), h('span', { class: 'link' }, T.waiting(finds, C.keyOf(new Date())) ? 'Find today’s treat' : 'Stats')); };
   const form = h('form', { class: 'ask', onsubmit: e => { e.preventDefault(); const i = form.elements.q, q = i.value.trim(); if (!q) return; i.value = ''; tell(q); } },
     h('div', { class: 'askrow' }, h('input', { name: 'q', 'aria-label': 'Ask or tell Cattings', placeholder: 'Ask me a question', autocomplete: 'off', enterkeyhint: 'send', maxlength: 300 }), h('button', { class: 'send', 'aria-label': 'Send' }, icon('right'))),
     h('div', { class: 'chips' }, chip('Feed', () => tend('feed')), chip('Pat', () => tend('pat')), chip('Play', () => tend('play'))),
