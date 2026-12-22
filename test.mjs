@@ -48,7 +48,7 @@ test('helper commands', () => {
   assert.deepEqual(p('add take pills every day at 8am'), { task: { title: 'Take pills', date: '2026-12-22', time: '08:00', repeat: 'daily' } });
   assert.deepEqual(p('remind me to pay rent on friday at 9:30 am.').task, { title: 'Pay rent', date: '2026-12-25', time: '09:30', repeat: 'none' });
   assert.equal(p('remind me to stretch at 9am').task.date, '2026-12-23'); assert.equal(p('add look at 12 houses tomorrow').task.date, '2026-12-23');
-  assert.deepEqual(p('Dance!'), { move: 'dance' }); assert.deepEqual(p('open my calendar'), { tab: 'calendar' });
+  assert.deepEqual(p('Dance!'), { move: 'dance' }); assert.deepEqual(p('have a stretch'), { move: 'stretch' }); assert.deepEqual(p('make biscuits'), { move: 'knead' }); assert.deepEqual(p('nuzzle'), { move: 'rub' }); assert.deepEqual(p('have a nap'), { move: 'sleep' }); assert.deepEqual(p('open my calendar'), { tab: 'calendar' });
   assert.equal(p('how do I dance better?'), null); assert.equal(p('why is the sky blue?'), null);
 });
 test('UK feeds', async () => {

@@ -1,6 +1,6 @@
-const CACHE = 'daybook-v20';
+const CACHE = 'daybook-v21';
 // A fingerprint of the files below. npm test says what to put here when one of them changes.
-const FILES = '7f392d13ec4f';
+const FILES = '5a2355181e86';
 const SHELL = ['./', 'index.html', 'style.css', 'app.js', 'core.js', 'look.js', 'roam.js', 'brain.js', 'cat/cat.js', 'cat/coat.js', 'cat/body.js', 'cat/three.js', 'content.js', 'posts.js', 'manifest.webmanifest', 'fonts/archivo.woff2', 'icons/icon-192.png', 'icons/apple-touch-icon.png'];
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL.map(u => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith('daybook-') && k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())));

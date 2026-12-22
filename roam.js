@@ -15,7 +15,7 @@ export function pickSpot(home, area, blocks, from, rnd = Math.random, tries = 24
 // Never the same small thing twice running, and a nap only after some walking.
 export function plan(state, rnd = Math.random) {
   if (state.inWay || state.still > 0 || rnd() < .75) return { legs: 1 + Math.floor(rnd() * 3), speed: 46 + rnd() * 22 };
-  const acts = ['wave', 'think', 'jump', 'cheer', ...(state.legs > 5 ? ['sleep', 'sleep'] : [])].filter(a => a !== state.act); return { act: acts[Math.floor(rnd() * acts.length)] };
+  const acts = ['wave', 'think', 'jump', 'cheer', 'rub', 'stretch', ...(state.legs > 5 ? ['sleep', 'sleep'] : [])].filter(a => a !== state.act); return { act: acts[Math.floor(rnd() * acts.length)] };
 }
 export function createRoam(el, cat, ready, lively = () => false) {
   let pos = { x: 0, y: 0 }, timer = 0, scrollT = 0, walking = false; const state = { still: 0, legs: 0, act: '', inWay: false };

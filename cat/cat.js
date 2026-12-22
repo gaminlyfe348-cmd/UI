@@ -5,12 +5,13 @@ import * as T from './three.js';
 import { FUR, mix, step, FLOOR, SPINE, HEAD, FRONT, BACK } from './coat.js';
 import { POINTS, CORNERS, DATA } from './body.js';
 
-export const MOVES = { wave: 3, dance: 8, jump: 1.8, spin: 1.8, cheer: 2.8, think: 3.4, sleep: 7, walk: 60, talk: 60 };
+export const MOVES = { wave: 3, dance: 8, jump: 1.8, spin: 1.8, cheer: 2.8, think: 3.4, sleep: 7, stretch: 4, knead: 4.2, rub: 3.6, walk: 60, talk: 60 };
 const { sin, cos, PI, abs, max, min } = Math;
 // Pose: place and turn of the whole cat; sit and low (lying) from 0 to 1; hx, hy, hz turn the head;
 // f, k: how far each leg swings forward and how much it bends, in the order front left, front right, back left, back right.
 const REST = { x: 0, y: 0, ry: .62, rz: 0, puff: 1, sit: 0, low: 0, hx: 0, hy: 0, hz: 0, open: 0, bob: 0, sway: 0, f0: 0, f1: 0, f2: 0, f3: 0, k0: 0, k1: 0, k2: 0, k3: 0 };
 const STEP = new Set(['f0', 'f1', 'f2', 'f3', 'k0', 'k1', 'k2', 'k3', 'bob', 'sway']); // parts of the pose that must follow the feet
+const NAP = ['knead', 'sleep', 'stretch']; // a nap: he kneads his spot, sleeps, then has a good stretch
 const CALM = { idle: .03, sleep: .045, think: .03 }; // seconds between pictures: slow moves need fewer, and none need more than 60 a second
 const breathe = t => 1 + sin(t * 1.8) * .012;
 
@@ -36,6 +37,15 @@ const POSE = {
   talk: t => ({ sit: 1, ry: .32 + sin(t * .8) * .1, puff: breathe(t), hy: -.2 + sin(t * 1.1) * .18, hx: sin(t * 3.1) * .05, hz: sin(t * 1.7) * .07, f1: max(0, sin(t * 1.3)) * (.8 + sin(t * 4.3) * .25), k1: max(0, sin(t * 1.3)) * .7, open: sin(t * 15) + sin(t * 6.3) * .7 > 0 ? 1 : 0 }),
   think: t => ({ sit: 1, ry: .45, hy: .2, hz: .2, hx: -.16 + sin(t * 2) * .03, f1: 1.15, k1: 1.5 }),
   sleep: t => ({ low: 1, ry: .75, puff: 1 + sin(t * 1.5) * .025, hx: .3, hz: .14, hy: -.25 }),
+  // A long bow with the front paws out, then a lean forward with one back leg after the other trailing behind
+  stretch: t => {
+    const bow = step(.1, .9, t) * (1 - step(1.9, 2.5, t)), lean = step(2.1, 2.6, t) * (1 - step(3.6, 3.95, t)), side = step(2.9, 3.2, t), yawn = bow > .9 && t > .9 && t < 1.8 ? 1 : 0;
+    return { ry: .95, sit: -.62 * bow, f0: .6 * bow - .3 * lean, f1: .6 * bow - .3 * lean, hx: -.3 * bow - .22 * lean, bob: .06 * lean, f2: -1.02 * lean * (1 - side), f3: -1.02 * lean * side, open: yawn };
+  },
+  // Paws press down in turn, left then right, while he settles lower
+  knead: t => { const b = t * PI * 1.7, l = max(0, sin(b)), r = max(0, -sin(b)), down = step(3.4, 4.2, t); return { ry: .55, low: .34 + down * .5, sway: sin(b) * .06, f0: .22 + l * .3, f1: .22 + r * .3, k0: l * 1.3, k1: r * 1.3, hx: .16 + sin(b * 2) * .03, hz: sin(b) * .05, hy: -.12, puff: breathe(t) }; },
+  // Leans in and slides one cheek along, then the other
+  rub: t => { const on = step(0, .5, t) * (1 - step(3.1, 3.6, t)), b = sin((t - .4) * PI / 1.45); return { ry: .3 + b * .22 * on, x: b * .2 * on, rz: -b * .07 * on, hz: -b * .42 * on, hy: b * .34 * on, hx: .1 * on + abs(b) * .06 * on, sway: b * .08 * on, puff: breathe(t) }; },
 };
 
 function paint(geo, shape, color) { // shape moves each point, color says what fur grows there
@@ -160,10 +170,10 @@ float hair(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3. - 2. * f);
 
   // He keeps still when the phone asks for less motion, unless the owner has switched his walking on himself (set({ lively: true }))
   let lively = false; const less = matchMedia('(prefers-reduced-motion: reduce)'), calm = { get matches() { return less.matches && !lively; } }, cur = { ...REST };
-  let move = 'idle', began = 0, last = 0, raf = 0, dead = false, gone = 0;
+  let move = 'idle', after = [], began = 0, last = 0, raf = 0, dead = false, gone = 0;
   const set = o => { if (o && 'lively' in o) { lively = !!o.lively; run(); } draw(performance.now()); }, turn = () => { cur.ry %= PI * 2; if (cur.ry > PI) cur.ry -= PI * 2; if (cur.ry < -PI) cur.ry += PI * 2; };
   function draw(ms) {
-    const t = ms / 1000; if (move !== 'idle' && t - began > MOVES[move]) { move = 'idle'; began = t; turn(); }
+    const t = ms / 1000; if (move !== 'idle' && t - began > MOVES[move]) { move = after.shift() || 'idle'; began = t; turn(); }
     const want = { ...REST, ...(calm.matches ? (move === 'idle' ? {} : POSE[move](.35)) : POSE[move](t - began)) }, k = calm.matches ? 1 : 1 - Math.exp(-13.4 * max(0, t - last)); last = t; // the same glide at any frame rate
     if (move === 'walk') { while (want.ry - cur.ry > PI) cur.ry += PI * 2; while (want.ry - cur.ry < -PI) cur.ry -= PI * 2; } // turn the short way round
     const firm = move === 'walk' ? max(k, step(.1, .6, t - began)) : k; // once he is walking, the paws follow the step exactly
@@ -183,5 +193,5 @@ float hair(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3. - 2. * f);
   canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); dead = true; clearTimeout(gone); gone = setTimeout(giveUp, 4000); });
   canvas.addEventListener('webglcontextrestored', () => { clearTimeout(gone); dead = false; run(); });
   set(); run();
-  return { set, run, rest() { if (move === 'walk' || move === 'talk') { move = 'idle'; began = performance.now() / 1000; run(); } }, walk(a, v = 2.7) { heading = a; pace = v; if (move !== 'walk') { move = 'walk'; began = performance.now() / 1000; } run(); }, play(m) { if (!MOVES[m]) return 0; move = m; began = performance.now() / 1000; turn(); run(); return MOVES[m] * 1000; }, get move() { return move; } };
+  return { set, run, rest() { if (move === 'walk' || move === 'talk') { move = 'idle'; began = performance.now() / 1000; run(); } }, walk(a, v = 2.7) { heading = a; pace = v; after = []; if (move !== 'walk') { move = 'walk'; began = performance.now() / 1000; } run(); }, play(m) { if (!MOVES[m]) return 0; after = m === 'sleep' && !calm.matches ? NAP.slice() : [m]; const ms = after.reduce((n, x) => n + MOVES[x], 0) * 1000; move = after.shift(); began = performance.now() / 1000; turn(); run(); return ms; }, get move() { return move; } };
 }

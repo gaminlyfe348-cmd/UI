@@ -329,7 +329,7 @@ let buddy = null, roam = null, stageT;
 // Walking by himself: the owner's own choice wins. Until they choose, it follows the phone's Reduce Motion setting.
 const lessMotion = matchMedia('(prefers-reduced-motion: reduce)'), wanders = () => prefs.wander ?? !lessMotion.matches;
 const isNight = () => { const n = new Date(), u = sunTimes(n); return C.phaseOf(n, u.r, u.s) === 'night'; };
-const talk = h('section', { id: 'talk', hidden: true, 'aria-label': 'Cattings' }), bub = h('button', { id: 'buddy', 'aria-label': 'Talk to Cattings', 'aria-expanded': 'false', onclick: () => { if (talk.hidden) { openTalk(); act('wave'); } else closeTalk(); } }, h('canvas', { width: 260, height: 300 }));
+const talk = h('section', { id: 'talk', hidden: true, 'aria-label': 'Cattings' }), bub = h('button', { id: 'buddy', 'aria-label': 'Talk to Cattings', 'aria-expanded': 'false', onclick: () => { if (talk.hidden) { openTalk(); act('rub'); } else closeTalk(); } }, h('canvas', { width: 260, height: 300 }));
 function closeTalk() { if (!talk.hidden) hush(); talk.hidden = true; bub.setAttribute('aria-expanded', 'false'); }
 const shards = {};
 const dict = k => shards[k] ??= fetch(`dict/${k}.json`).then(r => r.ok ? r.json() : null).catch(() => { delete shards[k]; return null; });
@@ -345,9 +345,9 @@ function catContext() {
     weather: weather && { place: prefs.place.gps ? 'your area' : prefs.place.name.split(',')[0], now: deg(weather.current.temperature_2m), feels: deg(weather.current.apparent_temperature), desc: C.weatherOf(weather.current.weather_code)[0].toLowerCase(), today: dayOf(i), tomorrow: dayOf(i + 1) } };
 }
 let speakN = 0, mouthT, gestureT;
-function speak(text, move) { // moves the mouth, and says it aloud unless muted. A wave, cheer or jump comes first; sleep comes after the words.
+function speak(text, move) { // moves the mouth, and says it aloud unless muted. A wave, cheer, jump or cheek rub comes first; sleep comes after the words.
   const id = ++speakN, stop = () => { if (id !== speakN) return; speakN++; clearTimeout(mouthT); clearTimeout(gestureT); if (move === 'sleep') act('sleep'); else if (buddy?.move === 'talk') buddy.rest(); };
-  const first = ['wave', 'cheer', 'jump'].includes(move) && buddy ? buddy.play(move) : 0; clearTimeout(gestureT); if (first) gestureT = setTimeout(() => { if (id === speakN) buddy?.play('talk'); }, first); else buddy?.play('talk');
+  const first = ['wave', 'cheer', 'jump', 'rub'].includes(move) && buddy ? buddy.play(move) : 0; clearTimeout(gestureT); if (first) gestureT = setTimeout(() => { if (id === speakN) buddy?.play('talk'); }, first); else buddy?.play('talk');
   clearTimeout(mouthT); mouthT = setTimeout(stop, Math.min(20000, 900 + text.length * 62));
   if (prefs.mute || !('speechSynthesis' in window)) return;
   try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text.replace(/[“”]/g, '')), v = speechSynthesis.getVoices(); u.lang = 'en-GB'; u.voice = v.find(x => /en[-_]GB/i.test(x.lang)) || null; u.pitch = 1.35; u.rate = 1.02; u.onstart = () => { if (id === speakN) { clearTimeout(mouthT); mouthT = setTimeout(stop, 60000); } }; u.onend = u.onerror = stop; speechSynthesis.speak(u); } catch { /* the words are on screen */ }
