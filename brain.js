@@ -87,6 +87,7 @@ async function answer(raw, ctx) {
   if (has(/\bi love you|you('re| are) (cute|lovely|great|the best|adorable)/)) return say('I’m very fond of you too. Purr.', 'cheer');
   if (has(/\bi('m| am| feel)( feeling)?( so| very| really| a bit| quite)? (sad|down|lonely|upset|stressed|anxious|worried|tired|exhausted|bored|overwhelmed)\b/)) return has(/bored/) ? say('Then let’s fix that. Ask me for a joke or a fact, or tell me to dance.', 'jump') : has(/tired|exhausted/) ? say('Rest is important. If you can, take a proper break, and leave the smaller tasks for tomorrow.', 'sleep') : say('I’m sorry you’re feeling that way. I’ll sit with you. If it doesn’t lift, talking to someone you trust can really help.');
   if (has(/^i('m| am| feel) (so |very |really )?(happy|great|good|excited)$/)) return say('That makes me purr. What happened?', 'cheer');
+  if (ctx.hunger && has(/^((are|r) you (still )?(hungry|full|peckish|starving)|how hungry are you|do you want (some )?(food|fish|dinner|a snack))$/)) return say(ctx.hunger);
   if (has(/are you hungry|do you (like|eat|want) (fish|food|tuna|treats|chicken)|favou?rite food/)) return say(pick(['Always. Tuna first, questions later.', 'I live in a phone, so I can only dream of tuna.'], r));
   if (ctx.hearts && has(/^(how many|show me|show|what are) (my |your |our |the )?hearts( (do|have) (i|we|you) (have|got)( with you)?)?$|^do you (love|like) me$|^are we friends$/)) return say(ctx.hearts, 'cheer');
   if (has(/where are you going/)) return say('Just stretching my legs. I like to see the whole screen.');

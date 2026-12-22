@@ -192,3 +192,13 @@ test('damaged saved data and backups are handled part by part', async () => {
   const b = V.readBackup({ daybook: 1, tasks: [ok, { ...ok, title: 'Newer' }, { title: 'x', date: 'never' }, { ...ok, id: 'x\nATTENDEE:me' }] }, id); assert.equal(b.skipped, 1); assert.equal(b.tasks.length, 2); assert.match(b.tasks[1].id, /^new\d+$/);
   assert(!/\nATTENDEE/.test(C.toICS([{ ...ok, id: 'x\r\nATTENDEE:me', notes: 'a\rATTENDEE:me' }]).replace(/\r/g, '\n'))); assert.equal(C.safeUrl(5), null); assert.equal(V.webLink('http://a'), null);
 });
+test('hunger rises slowly, food brings it down, and hearts never go down', async () => {
+  const S = await import('./stats.js'), H = await import('./hearts.js'), hr = 36e5, t = Date.UTC(2026, 11, 22, 9); let g = S.cleanHunger(null, t); assert.equal(S.hungerNow(g, t), 50);
+  g = S.feedHunger(S.feedHunger(g, t), t); assert.equal(g.level, 0); assert(S.isFull(S.hungerNow(g, t))); assert.equal(S.hungerWord(S.hungerNow(g, t + 4 * hr)), 'Content'); assert.equal(S.hungerWord(S.hungerNow(g, t + 11 * hr)), 'Hungry');
+  assert.equal(S.hungerNow(g, t + 900 * hr), 100, 'it stops at the top'); assert.equal(S.hungerNow(g, t - 5 * hr), 0, 'a clock set back does no harm');
+  for (const bad of [{ level: 'x', at: 5 }, { level: 20 }, { level: -9, at: t }, { level: 900, at: t + 1e9 }, 'x', []]) { const c = S.cleanHunger(bad, t); assert(c.level >= 0 && c.level <= 100 && c.at <= t); }
+  assert.equal(S.ago(0, t), 'Not yet'); assert.equal(S.ago(t - 1 * hr, t), '1 hour ago'); assert.equal(S.ago(t - 50 * hr, t), '2 days ago');
+  let h = H.cleanHearts({ points: 130 }); for (let i = 0; i < 400; i++) { const was = h.points; h = H.care(h, ['feed', 'pat', 'play', 'time', 'none'][i % 5], C.addDays('2026-12-22', i * 3)).hearts; assert(h.points >= was); }
+  assert.deepEqual(C.parseCommand('show me your stats'), { tab: 'stats' }); assert.deepEqual(C.parseCommand('Cattings stats'), { tab: 'stats' });
+  const { reply } = await import('./brain.js'); assert.match((await reply('Are you hungry?', { hunger: S.hungerLine(95), day: [], tomorrow: [], news: [] })).say, /hungry/);
+});

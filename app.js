@@ -6,6 +6,7 @@ import * as P from './posts.js';
 import * as H from './hearts.js';
 import { help } from './help.js';
 import * as V from './clean.js';
+import * as S from './stats.js';
 
 /* ---------- storage ---------- */
 const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
@@ -24,7 +25,7 @@ let apps = load('apps', null); apps = Array.isArray(apps) ? V.cleanApps(apps) : 
 let prefs = V.cleanPrefs(load('prefs', {}), { unit: 'c', place: { name: 'London', lat: 51.51, lon: -.13 } });
 let weather = V.cleanWeather(load('weather', null)), daily = V.cleanDaily(load('daily', {})), uk = V.cleanUK(load('uk', null));
 let posts = P.cleanPosts(load('posts', null)), postDay = Math.max(0, P.planDay(posts.start, C.keyOf(new Date())));
-let hearts = H.cleanHearts(load('hearts', null));
+let hearts = H.cleanHearts(load('hearts', null)), hunger = S.cleanHunger(load('hunger', null));
 let tab = 'today', sel = C.keyOf(new Date()), month = sel.slice(0, 7), shift = { q: 0, h: 0 }, weatherError = '';
 
 let look = applyLook(LOOK);
@@ -265,12 +266,12 @@ function settings() {
     !standalone && sec('Put Ui on your Home Screen', h('p', { class: 'card pad' }, IOS ? 'In Safari, tap Share, then Add to Home Screen.' : 'Open your browser’s menu, then tap Add to Home screen or Install app.')),
     sec('Weather', h('div', { class: 'card' }, row(prefs.place?.name || 'No place chosen', btn('Change', placeSheet)), row('Temperature', btn(prefs.unit === 'f' ? 'Fahrenheit' : 'Celsius', () => { prefs.unit = prefs.unit === 'f' ? 'c' : 'f'; save('prefs', prefs); redraw(); })))),
     sec('Reminders', h('div', { class: 'card' }, row('Notifications while Ui is open', perm === 'granted' ? 'On' : perm === 'default' ? btn('Turn on', askNotify) : h('span', { class: 'soft' }, perm === 'denied' ? 'Blocked' : 'Unavailable'))), h('p', { class: 'small soft', style: 'margin-top:8px' }, 'To be alerted when Ui is closed, open a task and add it to your phone’s calendar.')),
-    look.buddy && sec('Cattings', h('div', { class: 'card' }, row('Hearts', heartRow()), row('Walk around by himself', btn(wanders() ? 'On' : 'Off', () => { prefs.wander = !wanders(); save('prefs', prefs); dressBuddy(); redraw(); })), prefs.wander === undefined && lessMotion.matches && h('p', { class: 'pad small soft' }, 'Off because your phone has Reduce Motion on. Turn it on here to let him walk anyway.'))),
+    look.buddy && sec('Cattings', h('div', { class: 'card' }, row('Hearts', heartRow()), row('Hunger', S.hungerWord(S.hungerNow(hunger))), row('', btn('See his stats', () => go('stats'))), row('Walk around by himself', btn(wanders() ? 'On' : 'Off', () => { prefs.wander = !wanders(); save('prefs', prefs); dressBuddy(); redraw(); })), prefs.wander === undefined && lessMotion.matches && h('p', { class: 'pad small soft' }, 'Off because your phone has Reduce Motion on. Turn it on here to let him walk anyway.'))),
     sec('App shortcuts', h('div', { class: 'card' }, apps.map((a, i) => row(a.name, i > 0 && btn('Move up', () => { [apps[i - 1], apps[i]] = [apps[i], apps[i - 1]]; save('apps', apps); redraw(); }), btn('Edit', () => appSheet(i)))), row('', btn('Add an app', () => appSheet())))),
     backup(),
     h('p', { class: 'sec small soft' }, 'Cattings answers from the WordNet dictionary and Wikipedia. Ask Claude opens claude.ai with your own account. Forecasts use the Met Office model through Open-Meteo. Weather warnings by the Met Office, news by BBC News, history from Wikipedia.')];
 }
-function backup() { return h('section', { class: 'sec' }, h('div', { class: 'head' }, h('h2', {}, 'Backup')), h('div', { class: 'stack' }, h('p', { class: 'small soft' }, 'Your tasks and Cattings’ hearts are stored only on this phone. Save a copy now and then.'), h('button', { class: 'btn alt', onclick: () => share(new File([JSON.stringify({ daybook: 1, tasks, apps, posts, hearts }, null, 1)], 'ui-backup.json', { type: 'application/json' })) }, 'Save a backup'), h('button', { class: 'btn alt', onclick: restore }, 'Restore a backup'))); }
+function backup() { return h('section', { class: 'sec' }, h('div', { class: 'head' }, h('h2', {}, 'Backup')), h('div', { class: 'stack' }, h('p', { class: 'small soft' }, 'Your tasks and Cattings’ hearts are stored only on this phone. Save a copy now and then.'), h('button', { class: 'btn alt', onclick: () => share(new File([JSON.stringify({ daybook: 1, tasks, apps, posts, hearts, hunger }, null, 1)], 'ui-backup.json', { type: 'application/json' })) }, 'Save a backup'), h('button', { class: 'btn alt', onclick: restore }, 'Restore a backup'))); }
 async function askNotify() { const p = await Notification.requestPermission(); toast(p === 'granted' ? 'Notifications are on' : 'Notifications are off'); redraw(); }
 const REPEATS = [['none', 'Never'], ['daily', 'Every day'], ['weekdays', 'Weekdays'], ['weekly', 'Every week'], ['monthly', 'Every month'], ['yearly', 'Every year']];
 const LEADS = [['0', 'At the time'], ['10', '10 minutes before'], ['30', '30 minutes before'], ['60', '1 hour before'], ['off', 'No reminder']];
@@ -283,8 +284,9 @@ function restore() {
     // Shortcuts can lead anywhere, so the owner sees where before they are replaced.
     if (links.length && same(links) !== same(apps) && confirm(`Replace your app shortcuts with these?\n${links.map(a => `${a.name}: ${a.url.slice(0, 60)}`).join('\n')}`)) next.apps = links;
     if (j.posts) next.posts = P.cleanPosts(j.posts); if (j.hearts) next.hearts = H.mergeHearts(hearts, j.hearts);
+    const meal = S.cleanHunger(j.hunger); if (j.hunger && meal.at > hunger.at) next.hunger = meal;
     if (!saveAll(next)) return toast('Nothing was restored: this phone’s storage is full or turned off. Your tasks are as they were.', 8000);
-    ({ tasks, apps, posts, hearts } = { tasks, apps, posts, hearts, ...next });
+    ({ tasks, apps, posts, hearts, hunger } = { tasks, apps, posts, hearts, hunger, ...next });
     redraw(); toast(`Restored ${b.tasks.length} task${b.tasks.length === 1 ? '' : 's'}${b.skipped ? `. ${b.skipped} couldn’t be read` : ''}`);
   };
   i.click();
@@ -344,7 +346,7 @@ function heartRow() {
   return el;
 }
 const LINES = {
-  feed: [['Munch munch. That’s good fish.', 'For me? I’ll be polite and eat it all.', 'Crunchy. My favourite.'], 'I’m full, thank you. More tomorrow?'],
+  feed: [['Munch munch. That’s good fish.', 'For me? I’ll be polite and eat it all.', 'Crunchy. My favourite.'], 'I’m full, thank you. I’ll save it for later.'],
   pat: [['Purr. Just there.', 'Purrrr. Don’t stop.', 'Oh, that’s the spot.'], 'Purr. I could sit here all day.'],
   play: [['Got it! Again!', 'I’m fast. Did you see that?', 'Pounce! I win.'], 'That was fun. I’m puffed out for today, but I’ll still play.']
 };
@@ -354,17 +356,21 @@ function floatUp(kind) { // little hearts, or his fish, over the spot where he i
   if (!buddy || bub.hidden) return; const b = bub.firstChild.getBoundingClientRect();
   for (let i = 0; i < (kind === 'fish' ? 1 : 3); i++) { const e = h('span', { class: 'float ' + kind, 'aria-hidden': 'true', style: `left:${b.left + b.width * (kind === 'fish' ? .5 : .3 + i * .2)}px;top:${b.top + b.height * (kind === 'fish' ? .41 : .2)}px;animation-delay:${i * .14}s` }, icon(kind)); document.body.append(e); setTimeout(() => e.remove(), 2200); }
 }
-function gain(kind) { const r = H.care(hearts, kind, C.keyOf(new Date())); hearts = r.hearts; if (r.counted) save('hearts', hearts); return r; }
+// Where his answer to being cared for goes: his panel, his stats page, or nowhere
+let statSaid = ''; // kept so a refresh of the page doesn't swallow it
+function tellCare(text) { if (showCare) showCare(text); else if (tab === 'stats') { statSaid = text; const s = $('#stats-say'); if (s) s.textContent = text; } else return false; return true; }
+function gain(kind) { const r = H.care(hearts, kind, C.keyOf(new Date())); hearts = r.hearts; if (r.counted) save('hearts', hearts); freshStats(); return r; }
 // A heart can fill at any minute. It waits until he has finished talking, answering or doing a move.
 const settled = () => buddy && !bub.hidden && !document.hidden && !asking && !sheet.open && /^(idle|walk)$/.test(buddy.move);
 function newHeart() { // said in his panel if it is open, so the message never covers him
-  owed = false; act('cheer'); floatUp('heart'); const m = `A new heart! Now we’re at ${H.level(hearts.points).full} of 5.`; if (showCare) showCare(m); else toast(`Cattings: ${m}`, 6000);
+  owed = false; act('cheer'); floatUp('heart'); const m = `A new heart! Now we’re at ${H.level(hearts.points).full} of 5.`; if (!tellCare(m)) toast(`Cattings: ${m}`, 6000);
 }
 function tend(kind) {
+  const wasFull = kind === 'feed' && S.isFull(S.hungerNow(hunger)); if (kind === 'feed' && !wasFull) { hunger = S.feedHunger(hunger); save('hunger', hunger); }
   const r = gain(kind), set = LINES[kind], m = kind === 'feed' ? 'talk' : kind === 'pat' ? 'rub' : Math.random() < .5 ? 'jump' : 'cheer'; hush(); clearTimeout(careT); owed ||= r.grew;
   if (kind === 'feed') floatUp('fish'); else if (r.counted) floatUp('heart');
   act(m); careT = setTimeout(() => { if (kind === 'feed') { if (buddy?.move === 'talk') buddy.rest(); roam?.busy(0); if (r.counted && !owed) floatUp('heart'); } if (owed) newHeart(); }, { feed: 1900, pat: 3400, play: 900 }[kind]);
-  showCare?.(r.counted ? set[0][Math.floor(Math.random() * set[0].length)] : set[1]);
+  tellCare(wasFull || (kind !== 'feed' && !r.counted) ? set[1] : set[0][Math.floor(Math.random() * set[0].length)]);
 }
 // Stroking him from side to side is a pat. A plain tap still opens his panel.
 function strokes(el) {
@@ -373,6 +379,24 @@ function strokes(el) {
   el.addEventListener('pointermove', e => { if (x === null || (e.pointerType === 'mouse' && !e.buttons)) return; far += Math.abs(e.clientX - x); x = e.clientX; if (far > 70 && !stroked) { stroked = true; tend('pat'); } });
   for (const t of ['pointerup', 'pointercancel', 'pointerleave']) el.addEventListener(t, () => { x = null; });
   el.addEventListener('click', e => { if (stroked) { e.stopImmediatePropagation(); stroked = false; } }, true);
+}
+
+/* ---------- Cattings' stats page ---------- */
+function statCards() {
+  const l = H.level(hearts.points), hungry = Math.round(S.hungerNow(hunger)), today = hearts.day === C.keyOf(new Date()) ? hearts.done : {};
+  const sec = (t, side, ...k) => h('section', { class: 'sec' }, h('div', { class: 'head' }, h('h2', {}, t), h('span', { class: 'soft' }, side)), h('div', { class: 'card' }, ...k)), row = (a, b) => h('div', { class: 'row' }, h('span', {}, a), h('span', { class: 'soft', style: 'flex:none' }, b));
+  const bar = (label, value) => h('div', { class: 'bar', role: 'meter', 'aria-label': label, 'aria-valuemin': 0, 'aria-valuemax': 100, 'aria-valuenow': value }, h('i', { style: `width:${value}%` }));
+  const count = k => `${today[k] || 0} of ${H.CARE[k].daily}`;
+  return [sec('Hearts', l.name, h('div', { class: 'pad big' }, heartRow()), row('Next heart', l.full === 5 ? 'All full' : `${Math.round(l.part * 100)}% there`)),
+    sec('Hunger', S.hungerWord(hungry), h('div', { class: 'pad' }, bar(`Hunger, ${S.hungerWord(hungry).toLowerCase()}`, hungry)), row('Last fed', S.ago(hunger.fed))),
+    sec('Today', 'What fills his hearts', row('Meals', count('feed')), row('Pats', count('pat')), row('Games', count('play')), row('Minutes together', count('time')))];
+}
+function freshStats() { if (tab === 'stats') $('#stats')?.replaceChildren(...statCards()); }
+function stats() {
+  const b = (t, k) => h('button', { class: 'btn alt', onclick: () => tend(k) }, t);
+  return [h('header', { class: 'title statshead' }, h('button', { class: 'link', onclick: () => go('today') }, 'Back to Today'), h('h1', {}, 'Cattings’ stats')),
+    h('section', { class: 'sec' }, h('p', { id: 'stats-say', class: 'say', role: 'status' }, statSaid || S.hungerLine(S.hungerNow(hunger))), h('div', { class: 'three' }, b('Feed', 'feed'), b('Pat', 'pat'), b('Play', 'play'))),
+    h('div', { id: 'stats' }, statCards()), h('p', { class: 'sec small soft' }, 'His hearts never go down, even when he’s hungry.')];
 }
 
 /* ---------- the 3D helper ---------- */
@@ -393,7 +417,7 @@ function catContext() {
   const now = new Date(), key = C.keyOf(now), hm = `${C.pad(now.getHours())}:${C.pad(now.getMinutes())}`, live = daily.key === key && daily.events?.length, facts = live ? daily.events : FACTS, D = weather?.daily, i = weather ? Math.max(0, sunTimes(now).i) : 0;
   const tasksFor = k => C.tasksOn(tasks, k).map(t => ({ title: t.title, time: t.time && fmtTime(t.time), done: C.isDone(t, k), late: k === key && t.time && t.time < hm }));
   const dayOf = n => D && D.time[n] && { desc: C.weatherOf(D.weather_code[n])[0].toLowerCase(), max: deg(D.temperature_2m_max[n]), min: deg(D.temperature_2m_min[n]), maxC: D.temperature_2m_max[n], rain: D.precipitation_probability_max[n] || 0 };
-  return { now, time: fmtTime(hm), date: now.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }), day: tasksFor(key), tomorrow: tasksFor(C.addDays(key, 1)), news: (uk?.news || []).map(n => n.text), fact: facts[Math.floor(Math.random() * facts.length)], quote: QUOTES[Math.floor(Math.random() * QUOTES.length)], hearts: H.heartLine(hearts.points), dict, wiki,
+  return { now, time: fmtTime(hm), date: now.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }), day: tasksFor(key), tomorrow: tasksFor(C.addDays(key, 1)), news: (uk?.news || []).map(n => n.text), fact: facts[Math.floor(Math.random() * facts.length)], quote: QUOTES[Math.floor(Math.random() * QUOTES.length)], hearts: H.heartLine(hearts.points), hunger: S.hungerLine(S.hungerNow(hunger)), dict, wiki,
     weather: weather && { place: prefs.place.gps ? 'your area' : prefs.place.name.split(',')[0], now: deg(weather.current.temperature_2m), feels: deg(weather.current.apparent_temperature), desc: C.weatherOf(weather.current.weather_code)[0].toLowerCase(), today: dayOf(i), tomorrow: dayOf(i + 1) } };
 }
 let speakN = 0, mouthT, gestureT;
@@ -425,8 +449,8 @@ function openTalk() {
     asking = true; const a = await (async () => reply(q, { ...catContext(), last }))().catch(() => ({ say: 'Sorry, I got in a tangle. Please ask me again.' })).finally(() => { if (id === turn) asking = false; }); if (id !== turn || talk.hidden) return;
     last = a; answer(a); if (a.move === 'quiet') hush(); else speak(a.say, a.move);
   }
-  const meter = h('button', { class: 'meter', type: 'button', onclick: () => { turn++; asking = false; answer({ say: H.heartLine(hearts.points) }); } }, heartRow(), h('span', { class: 'small soft' }, H.level(hearts.points).name));
-  showCare = text => { turn++; asking = false; you.hidden = true; answer({ say: text }); meter.replaceChildren(heartRow(), h('span', { class: 'small soft' }, H.level(hearts.points).name)); };
+  const meter = h('button', { class: 'meter', type: 'button', onclick: () => go('stats') }, heartRow(), h('span', { class: 'small soft' }, H.level(hearts.points).name), h('span', { class: 'link' }, 'Stats'));
+  showCare = text => { turn++; asking = false; you.hidden = true; answer({ say: text }); meter.replaceChildren(heartRow(), h('span', { class: 'small soft' }, H.level(hearts.points).name), h('span', { class: 'link' }, 'Stats')); };
   const form = h('form', { class: 'ask', onsubmit: e => { e.preventDefault(); const i = form.elements.q, q = i.value.trim(); if (!q) return; i.value = ''; tell(q); } },
     h('div', { class: 'askrow' }, h('input', { name: 'q', 'aria-label': 'Ask or tell Cattings', placeholder: 'Ask me a question', autocomplete: 'off', enterkeyhint: 'send', maxlength: 300 }), h('button', { class: 'send', 'aria-label': 'Send' }, icon('right'))),
     h('div', { class: 'chips' }, chip('Feed', () => tend('feed')), chip('Pat', () => tend('pat')), chip('Play', () => tend('play'))),
@@ -441,7 +465,7 @@ function act(m) {
   const big = m === 'dance' || m === 'spin'; bub.classList.toggle('stage', big); if (big) { closeTalk(); stageT = setTimeout(() => bub.classList.remove('stage'), ms); }
 }
 function praise() { const k = C.keyOf(new Date()); act(C.tasksOn(tasks, k).every(t => C.isDone(t, k)) ? 'dance' : 'cheer'); }
-function placeBuddy() { bub.hidden = !look.buddy || (tab !== 'today' && tab !== 'calendar'); bub.classList.toggle('up', tab === 'calendar'); document.body.classList.toggle('has-buddy', !bub.hidden); closeTalk(); roam?.home(); buddy?.run(); }
+function placeBuddy() { bub.hidden = !look.buddy || (!['today', 'calendar', 'stats'].includes(tab)); bub.classList.toggle('up', tab === 'calendar'); document.body.classList.toggle('has-buddy', !bub.hidden); closeTalk(); roam?.home(); buddy?.run(); }
 function dressBuddy() { buddy?.set({ night: isNight(), lively: prefs.wander === true }); bub.classList.toggle('lively', prefs.wander === true); if (bub.hidden === !!look.buddy) placeBuddy(); }
 async function startBuddy() {
   document.body.append(talk, bub); placeBuddy(); const plain = () => { buddy = null; bub.classList.remove('stage'); bub.classList.add('plain'); bub.replaceChildren(icon('chat')); };
@@ -456,11 +480,11 @@ const TABS = [['today', 'Today', 'home', today], ['calendar', 'Calendar', 'cal',
 // A part that can't be drawn is left out, so the rest of the page still opens.
 function part(draw, name) { try { return draw(); } catch (e) { console.error(name, e); return null; } }
 function redraw() {
-  const y = scrollY, x = $('.hours')?.scrollLeft; let page; try { page = TABS.find(t => t[0] === tab)[3](); } catch (e) { console.error(e); page = [h('header', { class: 'title' }, h('h1', {}, 'This page couldn’t open')), h('p', { class: 'sec soft' }, 'Your tasks are still saved. Please keep a backup, then close Ui and open it again.'), backup()]; }
+  const y = scrollY, x = $('.hours')?.scrollLeft; let page; try { page = (tab === 'stats' ? stats : TABS.find(t => t[0] === tab)[3])(); } catch (e) { console.error(e); page = [h('header', { class: 'title' }, h('h1', {}, 'This page couldn’t open')), h('p', { class: 'sec soft' }, 'Your tasks are still saved. Please keep a backup, then close Ui and open it again.'), backup()]; }
   $('#view').replaceChildren(...page.filter(Boolean)); scrollTo(0, y); if (x) $('.hours')?.scrollTo(x, 0);
   $('#tabs').replaceChildren(...TABS.map(([id, name, ic]) => h('button', { 'aria-current': id === tab ? 'page' : null, onclick: () => go(id) }, icon(ic), name)));
 }
-function go(id) { tab = id; redraw(); scrollTo(0, 0); placeBuddy(); }
+function go(id) { tab = id; statSaid = ''; redraw(); scrollTo(0, 0); placeBuddy(); }
 let sent = load('sent', []); if (!Array.isArray(sent)) sent = [];
 function remind() {
   for (const { t, id } of C.dueReminders(tasks, new Date(), sent)) {
@@ -475,12 +499,12 @@ function tick() {
   if (together && !document.hidden && buddy && !bub.hidden && gain('time').grew) { if (settled()) newHeart(); else owed = true; }
   const k = C.keyOf(n); if (k !== dayKey) { if (sel === dayKey) { sel = k; month = k.slice(0, 7); } dayKey = k; refreshDaily(); redraw(); }
   else if (tab === 'today') { const s = $('.sky'), x = $('.hours')?.scrollLeft; s?.replaceWith(part(sky, 'The sky') || ''); buddy?.set({ night: isNight() }); if (x) $('.hours')?.scrollTo(x, 0); }
-  if (n.getMinutes() % 15 === 0) refreshUK();
+  freshStats(); if (n.getMinutes() % 15 === 0) refreshUK();
   refreshWeather();
 }
 addEventListener('look', e => { look = applyLook(e.detail); redraw(); dressBuddy(); });
 addEventListener('buddy', e => act(e.detail));
-if (['#calendar', '#posts', '#compass'].includes(location.hash)) tab = location.hash.slice(1);
+if (['#calendar', '#posts', '#compass', '#stats'].includes(location.hash)) tab = location.hash.slice(1);
 redraw(); if (damaged) toast('Some saved tasks were damaged and couldn’t be read. The rest are here.', 9000); tick(); setInterval(tick, 1000); refreshDaily(); refreshWeather(true);
 if (location.hash === '#new') taskSheet();
 startBuddy().then(() => { if (location.hash === '#cattings') openTalk(); });

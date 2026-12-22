@@ -120,3 +120,6 @@ input,select,textarea{width:100%;min-width:0;min-height:48px;font-size:16px;font
 #buddy canvas{touch-action:pan-y}
 @keyframes rise{20%{opacity:1}to{opacity:0;transform:translateY(-64px)}}@keyframes eaten{0%{opacity:0;transform:translateY(-54px)}30%,60%{opacity:1;transform:none}to{opacity:0;transform:scale(.3)}}
 @media(prefers-reduced-motion:reduce){.float,.float.fish{animation-name:fade}}@keyframes fade{30%,70%{opacity:1}to{opacity:0}}
+.three{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:12px}.three .btn{padding-inline:8px}
+.big .heart,.big .heart svg{width:34px;height:34px}.big .hearts{gap:8px}
+.bar{height:14px;border-radius:7px;background:var(--line);overflow:hidden}.bar i{display:block;height:100%;border-radius:7px;background:var(--accent)}.meter{width:100%}.meter .link{margin-left:auto;padding:0;min-height:0;display:block}.statshead{display:block}.statshead .link{display:block;height:50px;margin:-8px 0 0 -4px}
