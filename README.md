@@ -11,7 +11,10 @@ A phone Home Screen app: daily tasks and reminders, calendar, weather, time of d
 - Tasks stay on the phone, never in this repository. Use Settings → Backup to save a copy.
 - Notifications only fire while the app is open. For alerts at any time, use "Save and add to phone calendar" on a task.
 - Shortcuts open other apps; they can't read your email or texts.
-- Your approximate location (about 1 km) goes to Open-Meteo and the US National Weather Service for forecasts and alerts.
+- Your approximate location (about 1 km) goes to Open-Meteo for the forecast, which uses the Met Office model. It starts on London until you choose a place.
+- News is from BBC News and warnings are from the Met Office. `.github/workflows/uk.yml` collects both every 30 minutes onto the `data` branch.
+- Questions typed to the 3D helper open claude.ai with your own account. "Plan my day" also sends today's tasks.
+- Change the look in `look.js`.
 
 ## Develop
 `npm start` serves it on port 8080; `npm test` runs the tests.

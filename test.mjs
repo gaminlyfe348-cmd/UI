@@ -24,3 +24,25 @@ test('links, heading, sun, daily pick', () => {
   assert(Math.abs(C.sunHeight(7, 7, 17)) < 1e-9); assert(C.sunHeight(12, 7, 17) > 0);
   assert.equal(C.dailyIndex('2026-01-01', 37), C.dailyIndex('2026-01-01', 37)); assert(new Set(Array.from({ length: 30 }, (_, i) => C.dailyIndex(C.addDays('2026-01-01', i), 37))).size > 15);
 });
+test('any accent stays readable', async () => {
+  const { LOOK, lookCSS, contrast } = await import('./look.js');
+  for (const accent of ['#ffff00', '#000000', '#ffffff', '#1c5f96', '#ff5a5f']) for (const ground of ['cool', 'white', 'warm', 'tint']) for (const mode of ['light', 'dark']) {
+    const v = k => lookCSS({ ...LOOK, accent, ground, mode }).match(new RegExp(`--${k}:(#\\w{6})`))[1];
+    for (const [a, b] of [['accent', 'bg'], ['accent', 'card'], ['on', 'accent'], ['soft', 'card'], ['ink', 'bg']]) assert(contrast(v(a), v(b)) >= 4.4, `${accent} ${ground} ${mode} ${a}/${b} ${contrast(v(a), v(b))}`);
+  }
+});
+test('helper commands', () => {
+  const now = new Date(2026, 11, 22, 10, 0), p = s => C.parseCommand(s, now);
+  assert.deepEqual(p('Remind me to call Mom at 5'), { task: { title: 'Call Mom', date: '2026-12-22', time: '17:00', repeat: 'none' } });
+  assert.deepEqual(p('add take pills every day at 8am'), { task: { title: 'Take pills', date: '2026-12-22', time: '08:00', repeat: 'daily' } });
+  assert.deepEqual(p('remind me to pay rent on friday at 9:30 am.').task, { title: 'Pay rent', date: '2026-12-25', time: '09:30', repeat: 'none' });
+  assert.equal(p('remind me to stretch at 9am').task.date, '2026-12-23'); assert.equal(p('add look at 12 houses tomorrow').task.date, '2026-12-23');
+  assert.deepEqual(p('Dance!'), { move: 'dance' }); assert.deepEqual(p('open my calendar'), { tab: 'calendar' });
+  assert.equal(p('how do I dance better?'), null); assert.equal(p('why is the sky blue?'), null);
+});
+test('UK feeds', async () => {
+  const { items } = await import('./tools/uk.mjs');
+  const x = i => `<rss><channel>${i}</channel></rss>`;
+  assert.deepEqual(items(x('<item><title><![CDATA[Tea & cake]]></title><description>Rain &amp;amp; wind</description><link>https://www.bbc.co.uk/news/1?at_medium=RSS&amp;x=1</link></item>'), 'bbc.co.uk'), [{ title: 'Tea & cake', text: 'Rain &amp; wind', url: 'https://www.bbc.co.uk/news/1' }]);
+  assert.deepEqual(items(x('<item><title>x</title><link>https://evilbbc.co.uk/</link></item><item><title>y</title><link>javascript:alert(1)</link></item>'), 'bbc.co.uk'), []); assert.throws(() => items('<html>', 'bbc.co.uk'));
+});

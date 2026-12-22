@@ -121,3 +121,25 @@ export function googleCalUrl(t) {
   if (rrule(t)) p.set('recur', 'RRULE:' + rrule(t));
   return 'https://calendar.google.com/calendar/render?' + p;
 }
+
+// Things the helper can do by itself, without opening Claude. Returns null for anything else.
+export function parseCommand(raw, now = new Date()) {
+  const s = raw.trim().replace(/[.!?]+$/, ''), low = s.toLowerCase();
+  const mv = low.match(/^(?:please |can you |could you )?(dance|wave|jump|spin|cheer|sleep|think)(?: for me| please| around)?$/); if (mv) return { move: mv[1] };
+  const tab = low.match(/^(?:open|show|go to)(?: me)?(?: my| the)? (today|home|calendar|compass|settings)$/); if (tab) return { tab: tab[1] === 'home' ? 'today' : tab[1] };
+  const add = s.match(/^(?:please )?(?:add|remind me to|new task:?)\s+(.+)$/i); if (!add) return null;
+  let text = add[1].replace(/^(?:a )?task(?: to|:)?\s+/i, ''), date = keyOf(now), time = '', repeat = 'none', dated = false;
+  const take = (re, fn) => { const m = text.match(re); if (m && fn(m) !== false) text = (text.slice(0, m.index) + ' ' + text.slice(m.index + m[0].length)).replace(/\s+/g, ' ').trim(); };
+  take(/\b(?:every day|daily)\b/i, () => { repeat = 'daily'; });
+  take(/\btomorrow\b/i, () => { date = addDays(date, 1); dated = true; }); take(/\b(?:today|tonight)\b/i, () => { dated = true; });
+  take(/\b(?:on |next )(sun|mon|tues|wednes|thurs|fri|satur)day\b/i, m => { const n = ['sun', 'mon', 'tues', 'wednes', 'thurs', 'fri', 'satur'].indexOf(m[1].toLowerCase()); date = addDays(keyOf(now), (n - now.getDay() + 7) % 7 || 7); dated = true; });
+  take(/\bat (?:(noon|midnight)|(\d{1,2})(?::(\d\d))?\s*(am|pm|a\.m\.?|p\.m\.?)?)(?=\s|$)/i, m => {
+    if (m[1]) { time = m[1].toLowerCase() === 'noon' ? '12:00' : '00:00'; return; }
+    let h = +m[2]; const mi = +(m[3] || 0), ap = m[4]?.[0].toLowerCase(); if (h > 23 || mi > 59 || (ap && (h < 1 || h > 12))) return false;
+    if (ap) h = h % 12 + (ap === 'p' ? 12 : 0); else if (h > 0 && h < 7) h += 12; // "at 5" means the afternoon
+    time = pad(h) + ':' + pad(mi);
+  });
+  const title = text.replace(/^to\s+/i, '').trim(); if (!title) return null;
+  if (time && !dated && repeat === 'none' && time < pad(now.getHours()) + ':' + pad(now.getMinutes())) date = addDays(date, 1);
+  return { task: { title: title[0].toUpperCase() + title.slice(1), date, time, repeat } };
+}
