@@ -199,20 +199,9 @@ function setPost(id, patch) {
 }
 const labelOf = p => p.kind === 'L' ? p.label : p.label.split('*').map((s, i) => i % 2 ? h('em', {}, s) : s);
 function postRow(p) {
-  const [kind, , length] = P.KINDS[p.kind];
   return h('div', { class: 'task post' + (p.done ? ' done' : '') },
     h('button', { class: 'check', role: 'checkbox', 'aria-checked': String(!!p.done), 'aria-label': 'Posted: ' + P.plainLabel(p.label), onclick: () => setPost(p.id, { done: !p.done }) }, h('i', {}, icon('check'))),
-    h('div', { class: 'body' }, h('b', {}, labelOf(p)), h('p', {}, p.film), h('p', { class: 'small soft' }, [kind, length, p.fromLong && 'cut from today’s long video'].filter(Boolean).join(' · ')),
-      h('button', { class: 'link', onclick: () => copyPost(p) }, 'Copy title and tags'), h('button', { class: 'link', onclick: () => postSheet(p) }, 'Edit')));
-}
-async function copyPost(p) { const t = P.postCopy(p); try { await navigator.clipboard.writeText(t); toast('Copied'); } catch { toast(t, 12000); } }
-function postSheet(p) {
-  const film = h('textarea', { name: 'film', rows: 4, maxlength: 600 }); film.value = p.film;
-  open(p.kind === 'L' ? 'Edit long video' : 'Edit Short', h('form', { onsubmit: e => {
-    e.preventDefault(); const d = Object.fromEntries(new FormData(e.target)); if (!d.label.trim()) return toast('Enter a title.');
-    sheet.close(); setPost(p.id, { label: d.label.trim(), film: d.film.trim() }); toast('Idea saved');
-  } }, field(p.kind === 'L' ? 'Title' : 'Label (put *stars* round the blue word)', 'label', { required: true, maxlength: 100, value: p.label, autocomplete: 'off' }), h('label', {}, 'What to record', film), h('button', { class: 'btn' }, 'Save'),
-    h('button', { class: 'btn alt', type: 'button', onclick: () => { sheet.close(); setPost(p.id, { label: null, film: null }); toast('Original idea restored'); } }, 'Restore the original')));
+    h('div', { class: 'body' }, h('b', {}, labelOf(p)), p.film && h('p', {}, p.film), h('p', { class: 'small soft' }, P.KINDS[p.kind][1])));
 }
 function startSheet() {
   open('Start date', h('form', { onsubmit: e => {
@@ -225,10 +214,11 @@ function postsTab() {
   const move = d => { postDay += d; redraw(); scrollTo(0, 0); };
   return [h('header', { class: 'title' }, h('h1', {}, `Day ${postDay + 1} of ${P.POSTS.length}`), h('div', { style: 'display:flex' }, h('button', { class: 'sq', 'aria-label': 'Previous day', disabled: postDay === 0, onclick: () => move(-1) }, icon('left')), h('button', { class: 'sq', 'aria-label': 'Next day', disabled: postDay === P.POSTS.length - 1, onclick: () => move(1) }, icon('right')))),
     h('div', { class: 'postsum' }, h('p', { class: 'soft' }, `${fmtDay(key)}. ${n(list)} of ${list.length} posted, ${n(all)} of ${all.length} overall.`), h('progress', { max: list.length, value: String(n(list)), 'aria-label': 'Posted this day' }),
+      h('a', { class: 'btn', href: P.PLAN, target: '_blank', rel: 'noopener noreferrer' }, 'Open the private plan'),
       h('a', { class: 'btn alt', href: P.SCRIPTS[postDay], target: '_blank', rel: 'noopener noreferrer' }, `Open the Day ${postDay + 1} scripts`)),
-    h('section', { class: 'sec' }, h('div', { class: 'head' }, h('h2', {}, 'Long video')), h('div', { class: 'card' }, postRow(list[0]))),
+    h('section', { class: 'sec' }, h('div', { class: 'head' }, h('h2', {}, 'Long video'), h('button', { class: 'link', onclick: startSheet }, 'Start date')), h('div', { class: 'card' }, postRow(list[0]))),
     h('section', { class: 'sec' }, h('div', { class: 'head' }, h('h2', {}, '10 Shorts')), h('div', { class: 'card' }, list.slice(1).map(postRow))),
-    h('section', { class: 'sec' }, h('div', { class: 'head' }, h('h2', {}, 'Before you upload'), h('button', { class: 'link', onclick: startSheet }, 'Start date')), h('ul', { class: 'card rules' }, P.POST_RULES.map(r => h('li', {}, r))))];
+    h('p', { class: 'sec small soft' }, 'Titles and ideas are on your private Claude pages, in the same order. Sign in to Claude to open them.')];
 }
 
 /* ---------- compass ---------- */

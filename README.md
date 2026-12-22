@@ -9,7 +9,7 @@ A phone Home Screen app: daily tasks and reminders, calendar, weather, time of d
 
 ## Good to know
 - Tasks stay on the phone, never in this repository. Use Settings → Backup to save a copy.
-- The Posts tab holds a 30-day GTA 6 posting plan. The ideas are in `posts.js`, which is public; ticks and edits stay on the phone and go into the backup.
+- The Posts tab is a 30-day tick list that links to the posting plan and scripts, which are private Claude pages. Never put the ideas in this public repository. Ticks stay on the phone and go into the backup.
 - Notifications only fire while the app is open. For alerts at any time, use "Save and add to phone calendar" on a task.
 - Shortcuts open other apps; they can't read your email or texts.
 - Your approximate location (about 1 km) goes to Open-Meteo for the forecast, which uses the Met Office model. It starts on London until you choose a place.
