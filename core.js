@@ -124,23 +124,43 @@ export function googleCalUrl(t) {
 
 // Things the helper can do by itself, without opening Claude. Returns null for anything else.
 export function parseCommand(raw, now = new Date()) {
-  const s = raw.trim().replace(/[.!?]+$/, ''), low = s.toLowerCase();
-  const mv = low.match(/^(?:please |can you |could you |will you )?(?:do a |have a |go to )?(dance|wave|jump|spin|cheer|sleep|nap|think|stretch|knead|make biscuits|cheek rub|rub|nuzzle)(?: for me| please| around)?$/); if (mv) return { move: { nap: 'sleep', 'make biscuits': 'knead', 'cheek rub': 'rub', nuzzle: 'rub' }[mv[1]] || mv[1] };
+  const s = raw.trim().replace(/[.!?]+$/, '').replace(/[’‘]/g, "'").replace(/^(?:(?:hi|hey|hello|ok|okay)[,!. ]+)?(?:cattings[,!. ]+)?(?=\S)/i, ''), low = s.toLowerCase();
+  const mv = low.match(/^(?:please |can you |could you |will you )?(?:do a |have a |go to )?(dance|wave|jump|spin|cheer|sleep|nap|think|stretch|knead|make biscuits|cheek rub|rub|nuzzle)(?: for me| please| around)?(?:,? cattings)?$/); if (mv) return { move: { nap: 'sleep', 'make biscuits': 'knead', 'cheek rub': 'rub', nuzzle: 'rub' }[mv[1]] || mv[1] };
   const tend = low.match(/^(?:please |can i |let me |i(?:'ll|’ll| will| want to) |let's |let’s )?(feed|pat|pet|stroke|play)(?: with)?(?: you| him| cattings| the cat)?$/); if (tend) return { care: { pet: 'pat', stroke: 'pat' }[tend[1]] || tend[1] };
   const tab = low.match(/^(?:open|show|go to)(?: me)?(?: my| the)? (today|home|calendar|posts|compass|settings)$/); if (tab) return { tab: tab[1] === 'home' ? 'today' : tab[1] };
-  const add = s.match(/^(?:please )?(?:add|remind me to|new task:?)\s+(.+)$/i); if (!add) return null;
-  let text = add[1].replace(/^(?:a )?task(?: to|:)?\s+/i, ''), date = keyOf(now), time = '', repeat = 'none', dated = false;
+  const add = s.match(/^(?:(?:please|can you|could you|will you|would you) )*(?:add|remind me|new task:?)\s+(.+?)(?:,? please)?$/i);
+  if (!add || /^(?:what|who|how|why|where|when|which|if|whether)\b/i.test(add[1]) || /^[\d.\s]+(?:and|to|plus|\+)[\d.\s]+$/i.test(add[1])) return null; // a question or a sum, not a task
+  let text = add[1].replace(/^(?:a )?task(?: to|:)?\s+/i, ''), date = keyOf(now), time = '', repeat = 'none', dated = false, half = ''; // half: am or pm, from words such as "tonight"
   const take = (re, fn) => { const m = text.match(re); if (m && fn(m) !== false) text = (text.slice(0, m.index) + ' ' + text.slice(m.index + m[0].length)).replace(/\s+/g, ' ').trim(); };
+  const END = String.raw`(?=\s*(?:$|(?:at|to|about|for|with|from|in|and)\b))`, MONTH = '(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)';
+  // A day of a month: the next one to come, unless a year is given. A day that doesn't exist, such as 31 February, is left in the title.
+  const setDay = (d, month, year) => {
+    const m = month ? ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'].indexOf(month.slice(0, 3).toLowerCase()) : -1;
+    for (let i = 0; i < (year ? 1 : 49); i++) { const x = m < 0 ? new Date(now.getFullYear(), now.getMonth() + i, d) : new Date(year ? +year : now.getFullYear() + i, m, d); if (x.getDate() === d && (year || keyOf(x) >= keyOf(now))) { date = keyOf(x); dated = true; return; } if (m >= 0 && i > 7) break; }
+    return false;
+  };
   take(/\b(?:every day|daily)\b/i, () => { repeat = 'daily'; });
-  take(/\btomorrow\b/i, () => { date = addDays(date, 1); dated = true; }); take(/\b(?:today|tonight)\b/i, () => { dated = true; });
-  take(/\b(?:on |next )(sun|mon|tues|wednes|thurs|fri|satur)day\b/i, m => { const n = ['sun', 'mon', 'tues', 'wednes', 'thurs', 'fri', 'satur'].indexOf(m[1].toLowerCase()); date = addDays(keyOf(now), (n - now.getDay() + 7) % 7 || 7); dated = true; });
-  take(/\bat (?:(noon|midnight)|(\d{1,2})(?::(\d\d))?\s*(am|pm|a\.m\.?|p\.m\.?)?)(?=\s|$)/i, m => {
+  take(/\bin (?:(an?|half an|\d{1,3}) )(min(?:ute)?s?|hours?|hrs?|days?|weeks?)\b/i, m => {
+    const n = /half/i.test(m[1]) ? .5 : /^an?$/i.test(m[1]) ? 1 : +m[1], u = m[2][0].toLowerCase(); if (!n || (n === .5 && u !== 'h')) return false; dated = true;
+    if (u === 'd' || u === 'w') { date = addDays(date, n * (u === 'w' ? 7 : 1)); return; }
+    const x = new Date(now.getTime() + n * (u === 'h' ? 36e5 : 6e4)); date = keyOf(x); time = pad(x.getHours()) + ':' + pad(x.getMinutes());
+  });
+  const part = p => { half = /morning/i.test(p) ? 'a' : 'p'; };
+  take(/\btomorrow(?: (morning|afternoon|evening|night))?\b/i, m => { date = addDays(date, 1); dated = true; if (m[1]) part(m[1]); });
+  take(/\b(?:today|tonight|this (?:morning|afternoon|evening))\b/i, m => { dated = true; if (!/today/i.test(m[0])) part(m[0]); });
+  if (/\d/.test(text)) take(/\bin the (morning|afternoon|evening)\b/i, m => { part(m[1]); });
+  take(new RegExp(String.raw`\b(?:(?:on|for) )?(?:the )?(\d{1,2})(?:st|nd|rd|th)?(?: of)? ${MONTH}\b(?:,? (\d{4})\b)?${END}`, 'i'), m => setDay(+m[1], m[2], m[3]));
+  if (!dated) take(new RegExp(String.raw`\b(?:(?:on|for) )?${MONTH} (?:the )?(\d{1,2})(?:st|nd|rd|th)?\b(?:,? (\d{4})\b)?${END}`, 'i'), m => setDay(+m[2], m[1], m[3]));
+  if (!dated) take(/\bon the (\d{1,2})(?:st|nd|rd|th)\b/i, m => setDay(+m[1]));
+  if (!dated) take(new RegExp(String.raw`\b(?:(?:on |next )(sun|mon|tues|wednes|thurs|fri|satur)day\b|(sun|mon|tues|wednes|thurs|fri|satur)day\b${END})(?: (morning|afternoon|evening|night)\b)?`, 'i'), m => { const n = ['sun', 'mon', 'tues', 'wednes', 'thurs', 'fri', 'satur'].indexOf((m[1] || m[2]).toLowerCase()); date = addDays(keyOf(now), (n - now.getDay() + 7) % 7 || 7); dated = true; if (m[3]) part(m[3]); });
+  if (!time) take(/\bat (?:(noon|midnight)|(\d{1,2})(?::(\d\d))?(?: ?o'clock)?\s*(am|pm|a\.m\.?|p\.m\.?)?)(?=\s|$)/i, m => {
     if (m[1]) { time = m[1].toLowerCase() === 'noon' ? '12:00' : '00:00'; return; }
-    let h = +m[2]; const mi = +(m[3] || 0), ap = m[4]?.[0].toLowerCase(); if (h > 23 || mi > 59 || (ap && (h < 1 || h > 12))) return false;
+    if (!m[3] && !m[4] && !/o'clock/i.test(m[0]) && !/^\s*($|(?:to|on|in|and|with|about|for|every)\b)/i.test(text.slice(m.index + m[0].length))) return false; // "look at 12 houses"
+    let h = +m[2]; const mi = +(m[3] || 0), ap = m[4]?.[0].toLowerCase() || (h > 0 && h < 12 ? half : ''); if (h > 23 || mi > 59 || (ap && (h < 1 || h > 12))) return false;
     if (ap) h = h % 12 + (ap === 'p' ? 12 : 0); else if (h > 0 && h < 7) h += 12; // "at 5" means the afternoon
     time = pad(h) + ':' + pad(mi);
   });
-  const title = text.replace(/^to\s+/i, '').trim(); if (!title) return null;
+  const title = text.replace(/^(?:to|about|that)\s+/i, '').replace(/^[,\s]+|[,\s]+$/g, ''); if (!title) return null;
   if (time && !dated && repeat === 'none' && time < pad(now.getHours()) + ':' + pad(now.getMinutes())) date = addDays(date, 1);
   return { task: { title: title[0].toUpperCase() + title.slice(1), date, time, repeat } };
 }

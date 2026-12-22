@@ -18,7 +18,7 @@ export function plan(state, rnd = Math.random) {
   const acts = ['wave', 'think', 'jump', 'cheer', 'rub', 'stretch', ...(state.legs > 5 ? ['sleep', 'sleep'] : [])].filter(a => a !== state.act); return { act: acts[Math.floor(rnd() * acts.length)] };
 }
 export function createRoam(el, cat, ready, lively = () => false) {
-  let pos = { x: 0, y: 0 }, timer = 0, scrollT = 0, walking = false; const state = { still: 0, legs: 0, act: '', inWay: false };
+  let pos = { x: 0, y: 0 }, timer = 0, scrollT = 0, walking = false, set = 0; const state = { still: 0, legs: 0, act: '', inWay: false };
   const calm = matchMedia('(prefers-reduced-motion: reduce)'), rnd = Math.random;
   // The whole screen, edge to edge; y below zero is up, above zero is over the tab bar
   const area = h => ({ w: Math.max(0, h.left - 2), h: Math.max(0, h.top - 2), down: Math.max(0, innerHeight - h.bottom - 4) });
@@ -32,9 +32,9 @@ export function createRoam(el, cat, ready, lively = () => false) {
   // legs: how many more spots he goes on to without stopping. speed is in pixels a second, the same for the whole stroll so his feet keep time.
   function walk(to, legs = 1, speed = 58) {
     const dx = to.x - pos.x, dy = to.y - pos.y, d = Math.hypot(dx, dy); if (d < 8) { if (walking) { walking = false; cat.rest(); } return next(1500); }
-    const ms = d / speed * 1000; walking = true; cat.walk(Math.atan2(dx, dy), speed / (el.getBoundingClientRect().height || 120) * 5.6); put(to, ms);
+    const ms = d / speed * 1000; if (!walking) set = performance.now(); walking = true; cat.walk(Math.atan2(dx, dy), speed / (el.getBoundingClientRect().height || 120) * 5.6); put(to, ms);
     clearTimeout(timer); state.legs++; timer = setTimeout(() => {
-      if (legs > 1 && can()) { const h = home(); return walk(pickSpot(h, area(h), blocks(), pos), legs - 1, speed); }
+      if (legs > 1 && can() && performance.now() - set < 2e4) /* a walk lasts a minute at most, and big screens have long legs */ { const h = home(); return walk(pickSpot(h, area(h), blocks(), pos), legs - 1, speed); }
       walking = false; cat.rest(); next(1200 + rnd() * 3300);
     }, ms);
   }

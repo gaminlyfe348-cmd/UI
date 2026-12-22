@@ -1,5 +1,6 @@
 // What Cattings says. Answers come from the app's own data, the built-in dictionary (dict/), or Wikipedia.
 // It is a set of rules, not an AI model: anything it can't answer is offered to Claude.
+import { help } from './help.js';
 const pick = (a, r) => a[Math.floor(r() * a.length)];
 const list = a => a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a.at(-1);
 const cap = s => s[0].toUpperCase() + s.slice(1), an = w => (/^[aeiou]/i.test(w) ? 'an ' : 'a ') + w;
@@ -72,12 +73,10 @@ export async function reply(raw, ctx) {
   const mended = await mend(plain, ctx); return mended === plain ? { ...first, q: raw } : { ...await answer(mended, ctx), q: mended };
 }
 async function answer(raw, ctx) {
-  const r = ctx.rnd || Math.random, q = raw.trim().replace(/[’‘]/g, "'").replace(/^(?:hey |hi |ok |okay )?cattings[,!. ]+(?=\S)/i, ''), s = q.toLowerCase().replace(/[?!.]+$/, '').trim().replace(/\b(im|whats|hows|whos|wheres|dont|cant)\b/g, w => w.slice(0, -1) + "'" + w.slice(-1)), has = re => re.test(s), w = ctx.weather;
+  const r = ctx.rnd || Math.random, q = raw.trim().replace(/[’‘]/g, "'").replace(/^(?:hey |hi |ok |okay )?cattings[,!. ]+(?=\S)/i, '').replace(/^(?:hey|hi|hello|hiya|good (?:morning|afternoon|evening))[,!. ]+(?=(?:what|whats|what's|who|whos|who's|when|where|why|how|hows|how's|is|are|will|do|does|did|can|could|tell|show|give|define|spell|news|weather|convert|flip|roll|pick|make|any|i|im|i'm|my)\b)/i, ''), s = q.toLowerCase().replace(/[?!.]+$/, '').trim().replace(/\b(im|whats|hows|whos|wheres|dont|cant)\b/g, w => w.slice(0, -1) + "'" + w.slice(-1)), has = re => re.test(s), w = ctx.weather;
   const say = (text, move, extra) => ({ say: text, move, ...extra });
-  // Someone in trouble comes before anything else. The words are shown, not read aloud, in case others are near
-  if (has(/\b(kill(ing)? myself|end(ing)? (it all|my life)|suicid\w*|(want|wanna|going) (to )?die|don't want to (live|be alive|be here|exist)|(hurt|harm|cut)(ting|ing)? myself|self[- ]?harm(ing)?|better off dead)\b/)) return say('I’m really sorry it feels this bad. Please talk to a person right now. In the UK you can call Samaritans free, day or night, on 116 123. If you’re in danger, call 999.', 'quiet', { topic: 'help', link: 'tel:116123', linkText: 'Call Samaritans' });
-  if (has(/\b(call|need|get) (me )?(an |the )?(ambulance|police|fire brigade)\b|\b(it's|this is|having) (an emergency|a heart attack|a stroke)\b|can't breathe/)) return say('Call 999 now. I can’t make the call for you. If it’s not life-threatening, call NHS 111.', 'quiet', { topic: 'help', link: 'tel:999', linkText: 'Call 999' });
-  if (has(/^(stop|stop talking|(please )?be quiet|quiet|shush|shh+|hush)( please)?$/)) return say('Okay. Not another meow.', 'quiet');
+  const trouble = help(raw); if (trouble) return trouble;
+  if (has(/^(stop|stop talking|(please )?be quiet|quiet|shush|shh+|hush|shut up)( please)?$/)) return say('Okay. Not another meow.', 'quiet');
   if (has(/^(hi|hello|hey|hiya|good (morning|afternoon|evening)|meow|miaow|cattings)\b/) && s.split(' ').length < 5) return say(pick(['Meow! Hello. It’s lovely to see you.', 'Hello! I was hoping you’d visit.', 'Hi there. I’m wide awake and ready to help.'], r), 'rub');
   if (has(/\bhow are you|how('s| is) it going|are you (ok|okay|alright|well)\b/)) return say(pick(['I’m very well, thank you. I found a warm spot on your screen.', 'Purrfectly fine, thanks. How is your day going?', 'A little sleepy, but happy to be here with you.'], r));
   if (has(/(what('s| is) your name|who are you|what are you)\b/)) return say('I’m Cattings, your tabby cat in the black shades. I look after your tasks, and I know the weather, the news and 75,000 English words.', 'wave');
@@ -110,7 +109,7 @@ async function answer(raw, ctx) {
     const coat = d.maxC < 10 ? ' Wrap up warm.' : d.maxC > 24 ? ' Drink plenty of water.' : '';
     return say(tom ? `Tomorrow in ${w.place} looks ${d.desc}, between ${d.min} and ${d.max}. ${wet}${coat}` : `It’s ${w.now} and ${w.desc} in ${w.place}, and it feels like ${w.feels}. Today’s high is ${d.max}. ${wet}${coat}`, '', { topic: 'weather' });
   }
-  if (has(/\bdo i have (left|today|tomorrow|on)\b|what('s| is) left|what('s| is) on( (for )?(today|tomorrow))?$|\banything (on |planned )?(for )?(today|tomorrow)|\b(finished|done) everything\b|am i (free|done)\b/) || has(/\b(tasks?|to ?do|to-do|schedule|plans?|planned|busy|agenda|next)\b/) && has(/\b(what|do i|my|how many|am i|any|anything|show|tell|next|left)\b/)) {
+  if (has(/\bdo i have (left|today|tomorrow|on)\b|^what have i got (on )?(today|tomorrow)$|what('s| is) left|what('s| is) on( (for )?(today|tomorrow))?$|\banything (on |planned )?(for )?(today|tomorrow)|\b(finished|done) everything\b|am i (free|done)\b/) || has(/\b(tasks?|to ?do|to-do|schedule|plans?|planned|busy|agenda|next)\b/) && has(/\b(what|do i|my|how many|am i|any|anything|show|tell|next|left)\b/)) {
     const all = tom ? ctx.tomorrow : ctx.day, left = all.filter(t => !t.done), name = t => t.title + (t.time ? ` at ${t.time}` : '');
     if (!all.length) return say(`You have nothing planned ${tom ? 'tomorrow' : 'today'}. A good day for a nap in the sun.`, '', { topic: 'tasks' });
     if (!left.length) return say('Everything is done. I’m proud of you.', 'cheer', { topic: 'tasks' });

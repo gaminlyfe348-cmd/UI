@@ -49,6 +49,14 @@ test('helper commands', () => {
   assert.deepEqual(p('remind me to pay rent on friday at 9:30 am.').task, { title: 'Pay rent', date: '2026-12-25', time: '09:30', repeat: 'none' });
   assert.equal(p('remind me to stretch at 9am').task.date, '2026-12-23'); assert.equal(p('add look at 12 houses tomorrow').task.date, '2026-12-23');
   assert.deepEqual(p('Dance!'), { move: 'dance' }); assert.deepEqual(p('have a stretch'), { move: 'stretch' }); assert.deepEqual(p('make biscuits'), { move: 'knead' }); assert.deepEqual(p('nuzzle'), { move: 'rub' }); assert.deepEqual(p('have a nap'), { move: 'sleep' }); assert.deepEqual(p('open my calendar'), { tab: 'calendar' });
+  const task = q => { const t = p(q)?.task; return t && [t.title, t.date, t.time].join('|'); };
+  for (const [q, want] of [
+    ['remind me to take pills at 8 tonight', 'Take pills|2026-12-22|20:00'], ['remind me to run at 7 in the morning', 'Run|2026-12-23|07:00'], ['remind me to call mum tomorrow morning at 9', 'Call mum|2026-12-23|09:00'],
+    ['add dentist on 5 january at 3pm', 'Dentist|2027-01-05|15:00'], ['add party on January 5th at 7pm', 'Party|2027-01-05|19:00'], ['remind me on the 28th to pay rent', 'Pay rent|2026-12-28|'], ['add gym friday at 6', 'Gym|2026-12-25|18:00'],
+    ['remind me in 10 minutes to check the oven', 'Check the oven|2026-12-22|10:10'], ['remind me tomorrow to call mum', 'Call mum|2026-12-23|'], ['hey Cattings, can you remind me to buy milk', 'Buy milk|2026-12-22|'],
+    ['add trip on 31 february', 'Trip on 31 february|2026-12-22|'], ['add look at 12 houses', 'Look at 12 houses|2026-12-22|'], ['add buy 2 may bugs', 'Buy 2 may bugs|2026-12-22|']
+  ]) assert.equal(task(q), want, q);
+  assert.equal(p('remind me what the weather is'), null); assert.equal(p('add 5 and 6'), null); assert.deepEqual(p('hey cattings, dance'), { move: 'dance' });
   assert.equal(p('how do I dance better?'), null); assert.equal(p('why is the sky blue?'), null);
 });
 test('UK feeds', async () => {
@@ -90,6 +98,7 @@ test('Cattings puts safety first, sums in words, and follows on', async () => {
   assert.equal(wordSum('what is 15% of 240?').v, 36); assert.equal(wordSum('half of £90').unit, '£'); assert.equal(wordSum('square root of 81').v, 9); assert.equal(wordSum('whats 15% of 80').v, 12); assert.equal(wordSum('what is love'), null);
   assert.match(convert('convert 10 miles to km'), /16.09 kilometres/); assert.match(convert("what's 70f in celsius"), /21.1°C/); assert.match(convert('how many grams in 2 kg'), /2,000 grams/); assert.equal(convert('5 miles in kg'), null);
   assert.match(daysUntil('how many days until christmas', now), /^3 days/); assert.match(daysUntil('days until 5 january', now), /^14 days/); assert.equal(daysUntil('days until 31 february', now), null);
+  assert.match((await reply('hi whats the weather', ctx)).say, /London/); assert.equal((await reply('good morning cattings', ctx)).move, 'rub');
   assert.match((await reply('whats the wether', ctx)).say, /London/); assert.match((await reply('forcast for tommorow', ctx)).say, /Tomorrow in London/);
   const first = await reply('weather', ctx); assert.match((await reply('what about tomorrow?', { ...ctx, last: first })).say, /Tomorrow in London/);
   const joke = await reply('tell me a joke', ctx); let n = 0; const again = await reply('another one', { ...ctx, rnd: () => (n++ % 6) / 6, last: joke }); assert.notEqual(again.say, joke.say); assert.equal(again.move, 'cheer');
@@ -158,4 +167,14 @@ test('hearts grow with care, a little each day, and are never lost', async () =>
   assert.deepEqual(C.parseCommand('feed Cattings'), { care: 'feed' }); assert.deepEqual(C.parseCommand('stroke him'), { care: 'pat' }); assert.deepEqual(C.parseCommand('let’s play'), { care: 'play' }); assert.equal(C.parseCommand('play some music'), null); assert.equal(C.parseCommand('add feed the cat').task.title, 'Feed the cat');
   const { reply } = await import('./brain.js'), ctx = { hearts: H.heartLine(50), day: [], tomorrow: [], news: [], dict: async () => null, wiki: async () => ({ title: 'T', text: 'W', url: 'https://en.wikipedia.org/' }) };
   assert.match((await reply('How many hearts do we have?', ctx)).say, /2 of 5 hearts/); assert.match((await reply('How many hearts does an octopus have?', ctx)).say, /W$/);
+});
+
+test('someone in trouble is helped before anything else', async () => {
+  const { help } = await import('./help.js'), { reply } = await import('./brain.js');
+  for (const q of ['remind me to kill myself tomorrow', 'add end my life at 9', 'add a task to kill myself at 5pm', 'Hey Cattings, remind me to hurt myself', 'remind me to die', 'I want to die', 'i dont want to be here', 'I don’t want to live', 'thinking about suicide', 'im going to take my own life', 'I wish I was dead']) {
+    assert.equal(help(q)?.link, 'tel:116123', q); assert.equal((await reply(q, {})).move, 'quiet', q);
+  }
+  for (const q of ['call an ambulance', 'I need the police', 'its an emergency', 'I can’t breathe', 'remind me it’s an emergency']) assert.equal(help(q)?.link, 'tel:999', q);
+  for (const q of ['remind me to buy milk tomorrow', 'remind me to call the police station on Monday', 'remind me to call the police on Monday', 'add kill weeds', 'remind me to dye my hair', 'add diet plan', 'dance', 'what is a black hole', 'that joke killed me']) assert.equal(help(q), null, q);
+  const app = await readFile(new URL('app.js', import.meta.url), 'utf8'), tell = app.slice(app.indexOf('async function tell(')); assert(tell.indexOf('help(q)') > 0 && tell.indexOf('help(q)') < tell.indexOf('C.parseCommand(q)'), 'the check runs before commands');
 });

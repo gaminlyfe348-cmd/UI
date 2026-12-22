@@ -4,6 +4,7 @@ import { LOOK, applyLook } from './look.js';
 import { QUOTES, FACTS, PRESETS } from './content.js';
 import * as P from './posts.js';
 import * as H from './hearts.js';
+import { help } from './help.js';
 
 /* ---------- storage ---------- */
 const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
@@ -339,20 +340,22 @@ const LINES = {
   pat: [['Purr. Just there.', 'Purrrr. Don’t stop.', 'Oh, that’s the spot.'], 'Purr. I could sit here all day.'],
   play: [['Got it! Again!', 'I’m fast. Did you see that?', 'Pounce! I win.'], 'That was fun. I’m puffed out for today, but I’ll still play.']
 };
-let careT, owed = false, showCare = null; // owed: a new heart still to celebrate once his move ends.
+let careT, owed = false, asking = false, showCare = null; // owed: a new heart still to celebrate once his move ends.
 // showCare: updates his panel while it is open
 function floatUp(kind) { // little hearts, or his fish, over the spot where he is standing
   if (!buddy || bub.hidden) return; const b = bub.firstChild.getBoundingClientRect();
   for (let i = 0; i < (kind === 'fish' ? 1 : 3); i++) { const e = h('span', { class: 'float ' + kind, 'aria-hidden': 'true', style: `left:${b.left + b.width * (kind === 'fish' ? .5 : .3 + i * .2)}px;top:${b.top + b.height * (kind === 'fish' ? .41 : .2)}px;animation-delay:${i * .14}s` }, icon(kind)); document.body.append(e); setTimeout(() => e.remove(), 2200); }
 }
 function gain(kind) { const r = H.care(hearts, kind, C.keyOf(new Date())); hearts = r.hearts; if (r.counted) save('hearts', hearts); return r; }
+// A heart can fill at any minute. It waits until he has finished talking, answering or doing a move.
+const settled = () => buddy && !bub.hidden && !document.hidden && !asking && !sheet.open && /^(idle|walk)$/.test(buddy.move);
 function newHeart() { // said in his panel if it is open, so the message never covers him
-  act('cheer'); floatUp('heart'); const m = `A new heart! Now we’re at ${H.level(hearts.points).full} of 5.`; if (showCare) showCare(m); else toast(`Cattings: ${m}`, 6000);
+  owed = false; act('cheer'); floatUp('heart'); const m = `A new heart! Now we’re at ${H.level(hearts.points).full} of 5.`; if (showCare) showCare(m); else toast(`Cattings: ${m}`, 6000);
 }
 function tend(kind) {
   const r = gain(kind), set = LINES[kind], m = kind === 'feed' ? 'talk' : kind === 'pat' ? 'rub' : Math.random() < .5 ? 'jump' : 'cheer'; hush(); clearTimeout(careT); owed ||= r.grew;
   if (kind === 'feed') floatUp('fish'); else if (r.counted) floatUp('heart');
-  act(m); careT = setTimeout(() => { if (kind === 'feed') { if (buddy?.move === 'talk') buddy.rest(); if (r.counted && !owed) floatUp('heart'); } if (owed) { owed = false; newHeart(); } }, { feed: 1900, pat: 3400, play: 900 }[kind]);
+  act(m); careT = setTimeout(() => { if (kind === 'feed') { if (buddy?.move === 'talk') buddy.rest(); roam?.busy(0); if (r.counted && !owed) floatUp('heart'); } if (owed) newHeart(); }, { feed: 1900, pat: 3400, play: 900 }[kind]);
   showCare?.(r.counted ? set[0][Math.floor(Math.random() * set[0].length)] : set[1]);
 }
 // Stroking him from side to side is a pat. A plain tap still opens his panel.
@@ -371,7 +374,7 @@ const lessMotion = matchMedia('(prefers-reduced-motion: reduce)'), wanders = () 
 const isNight = () => { const n = new Date(), u = sunTimes(n); return C.phaseOf(n, u.r, u.s) === 'night'; };
 const talk = h('section', { id: 'talk', hidden: true, 'aria-label': 'Cattings' }), bub = h('button', { id: 'buddy', 'aria-label': 'Talk to Cattings', 'aria-expanded': 'false', onclick: () => { if (talk.hidden) { openTalk(); act('rub'); } else closeTalk(); } }, h('canvas', { width: 260, height: 300 }));
 strokes(bub);
-function closeTalk() { showCare = null; if (!talk.hidden) hush(); talk.hidden = true; bub.setAttribute('aria-expanded', 'false'); }
+function closeTalk() { showCare = null; asking = false; if (!talk.hidden) hush(); talk.hidden = true; bub.setAttribute('aria-expanded', 'false'); }
 const shards = {};
 const dict = k => shards[k] ??= fetch(`dict/${k}.json`).then(r => r.ok ? r.json() : null).catch(() => { delete shards[k]; return null; });
 async function wiki(q) {
@@ -402,7 +405,8 @@ function openTalk() {
   const chip = (t, fn) => h('button', { class: 'chip', type: 'button', onclick: fn }, t);
   const answer = a => { line.textContent = a.say; more.replaceChildren(...[a.link && h('a', { class: 'chip', href: a.link, ...(!a.link.startsWith('tel:') && { target: '_blank', rel: 'noopener' }) }, a.linkText || 'Read more'), a.ask && chip('Ask Claude', () => askClaude(a.ask))].filter(Boolean)); more.hidden = !more.childNodes.length; };
   async function tell(q) {
-    const id = ++turn; you.textContent = `You: ${q}`; you.hidden = false; more.hidden = true;
+    const id = ++turn; asking = false; you.textContent = `You: ${q}`; you.hidden = false; more.hidden = true;
+    const trouble = help(q); if (trouble) { last = trouble; hush(); return answer(trouble); } // before tasks and tricks, so nothing is added or acted out
     try { if (!prefs.mute) speechSynthesis.speak(new SpeechSynthesisUtterance('')); } catch { /* iPhones only allow a voice that starts from a tap */ }
     const c = C.parseCommand(q);
     if (c?.move) { answer({ say: c.move === 'sleep' ? 'Goodnight…' : 'Watch this!' }); return act(c.move); }
@@ -410,11 +414,11 @@ function openTalk() {
     if (c?.tab) { closeTalk(); return go(c.tab); }
     if (c?.task) { tasks.push({ id: newId(), lead: '0', notes: '', done: [], ...c.task }); save('tasks', tasks); redraw(); const m = `I’ve added “${c.task.title}” for ${c.task.date === key ? 'today' : fmtDay(c.task.date)}${c.task.time ? ' at ' + fmtTime(c.task.time) : ''}${c.task.repeat === 'daily' ? ', every day' : ''}.`; answer({ say: m }); return speak(m); }
     line.textContent = 'Let me think…'; act('think');
-    const a = await reply(q, { ...catContext(), last }); if (id !== turn || talk.hidden) return;
+    asking = true; const a = await reply(q, { ...catContext(), last }).finally(() => { if (id === turn) asking = false; }); if (id !== turn || talk.hidden) return;
     last = a; answer(a); if (a.move === 'quiet') hush(); else speak(a.say, a.move);
   }
-  const meter = h('button', { class: 'meter', type: 'button', onclick: () => { turn++; answer({ say: H.heartLine(hearts.points) }); } }, heartRow(), h('span', { class: 'small soft' }, H.level(hearts.points).name));
-  showCare = text => { turn++; you.hidden = true; answer({ say: text }); meter.replaceChildren(heartRow(), h('span', { class: 'small soft' }, H.level(hearts.points).name)); };
+  const meter = h('button', { class: 'meter', type: 'button', onclick: () => { turn++; asking = false; answer({ say: H.heartLine(hearts.points) }); } }, heartRow(), h('span', { class: 'small soft' }, H.level(hearts.points).name));
+  showCare = text => { turn++; asking = false; you.hidden = true; answer({ say: text }); meter.replaceChildren(heartRow(), h('span', { class: 'small soft' }, H.level(hearts.points).name)); };
   const form = h('form', { class: 'ask', onsubmit: e => { e.preventDefault(); const i = form.elements.q, q = i.value.trim(); if (!q) return; i.value = ''; tell(q); } },
     h('div', { class: 'askrow' }, h('input', { name: 'q', 'aria-label': 'Ask or tell Cattings', placeholder: 'Ask me a question', autocomplete: 'off', enterkeyhint: 'send', maxlength: 300 }), h('button', { class: 'send', 'aria-label': 'Send' }, icon('right'))),
     h('div', { class: 'chips' }, chip('Feed', () => tend('feed')), chip('Pat', () => tend('pat')), chip('Play', () => tend('play'))),
@@ -456,8 +460,8 @@ function remind() {
 }
 let minute = -1, dayKey = C.keyOf(new Date());
 function tick() {
-  remind(); const n = new Date(); if (n.getMinutes() === minute) return; const together = minute >= 0; minute = n.getMinutes();
-  if (together && !document.hidden && buddy && !bub.hidden && gain('time').grew) newHeart();
+  remind(); if (owed && settled()) newHeart(); const n = new Date(); if (n.getMinutes() === minute) return; const together = minute >= 0; minute = n.getMinutes();
+  if (together && !document.hidden && buddy && !bub.hidden && gain('time').grew) { if (settled()) newHeart(); else owed = true; }
   const k = C.keyOf(n); if (k !== dayKey) { if (sel === dayKey) { sel = k; month = k.slice(0, 7); } dayKey = k; refreshDaily(); redraw(); }
   else if (tab === 'today') { const s = $('.sky'), x = $('.hours')?.scrollLeft; s?.replaceWith(sky()); buddy?.set({ night: isNight() }); if (x) $('.hours')?.scrollTo(x, 0); }
   if (n.getMinutes() % 15 === 0) refreshUK();
