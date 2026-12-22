@@ -26,7 +26,7 @@ export function createRoam(el, cat, ready) {
   function halt() { if (!walking) return; walking = false; const w = el.getBoundingClientRect(), h = home(); put({ x: Math.min(0, w.right - (h.right + 12)), y: w.bottom - h.bottom }, 0); cat.rest(); }
   function walk(to) {
     const dx = to.x - pos.x, dy = to.y - pos.y, d = Math.hypot(dx, dy); if (d < 8) return next(1500);
-    const ms = d / SPEED * 1000; walking = true; cat.walk(Math.atan2(dx, dy)); put(to, ms);
+    const ms = d / SPEED * 1000; walking = true; cat.walk(Math.atan2(dx, dy), SPEED / (el.getBoundingClientRect().height || 120) * 5.6); put(to, ms);
     clearTimeout(timer); timer = setTimeout(() => { walking = false; cat.rest(); next(2500 + rnd() * 5000); }, ms);
   }
   function step() {

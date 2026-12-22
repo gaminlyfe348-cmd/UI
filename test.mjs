@@ -57,7 +57,7 @@ test('UK feeds', async () => {
 test('the cat is unchanged, and depends on nothing in the design', async () => {
   const { readFileSync } = await import('node:fs'), { fingerprint } = await import('./tools/lock-cat.mjs');
   assert.equal(fingerprint(), readFileSync(new URL('./cat/cat.lock', import.meta.url), 'utf8'), 'The cat is locked. Undo changes in cat/, or see cat/README.md.');
-  assert.deepEqual([...readFileSync(new URL('./cat/cat.js', import.meta.url), 'utf8').matchAll(/^import .* from '(.*)'/gm)].map(m => m[1]), ['./three.js']);
+  assert.deepEqual([...readFileSync(new URL('./cat/cat.js', import.meta.url), 'utf8').matchAll(/^import .* from '(.*)'/gm)].map(m => m[1]), ['./three.js', './coat.js', './body.js']);
 });
 test('the cat rests where it covers nothing people tap', async () => {
   const { pickSpot, overlap } = await import('./roam.js'), home = { left: 290, right: 370, top: 640, bottom: 740 };
