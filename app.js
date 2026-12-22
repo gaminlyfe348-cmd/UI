@@ -216,7 +216,7 @@ function settings() {
     sec('Reminders', h('div', { class: 'card' }, row('Notifications while Ui is open', perm === 'granted' ? 'On' : perm === 'default' ? btn('Turn on', askNotify) : h('span', { class: 'soft' }, perm === 'denied' ? 'Blocked' : 'Unavailable'))), h('p', { class: 'small soft', style: 'margin-top:8px' }, 'To be alerted when Ui is closed, open a task and add it to your phone’s calendar.')),
     sec('App shortcuts', h('div', { class: 'card' }, apps.map((a, i) => row(a.name, i > 0 && btn('Move up', () => { [apps[i - 1], apps[i]] = [apps[i], apps[i - 1]]; save('apps', apps); redraw(); }), btn('Edit', () => appSheet(i)))), row('', btn('Add an app', () => appSheet())))),
     sec('Backup', h('div', { class: 'stack' }, h('p', { class: 'small soft' }, 'Your tasks are stored only on this phone. Save a copy now and then.'), h('button', { class: 'btn alt', onclick: () => share(new File([JSON.stringify({ daybook: 1, tasks, apps }, null, 1)], 'ui-backup.json', { type: 'application/json' })) }, 'Save a backup'), h('button', { class: 'btn alt', onclick: restore }, 'Restore a backup'))),
-    h('p', { class: 'sec small soft' }, 'Questions to the helper open claude.ai with your own account. Forecasts use the Met Office model through Open-Meteo. Weather warnings by the Met Office, news by BBC News, history from Wikipedia.')];
+    h('p', { class: 'sec small soft' }, 'Questions to the cat open claude.ai with your own account. Forecasts use the Met Office model through Open-Meteo. Weather warnings by the Met Office, news by BBC News, history from Wikipedia.')];
 }
 async function askNotify() { const p = await Notification.requestPermission(); toast(p === 'granted' ? 'Notifications are on' : 'Notifications are off'); redraw(); }
 const REPEATS = [['none', 'Never'], ['daily', 'Every day'], ['weekdays', 'Weekdays'], ['weekly', 'Every week'], ['monthly', 'Every month'], ['yearly', 'Every year']];
@@ -286,12 +286,12 @@ function placeSheet() {
 /* ---------- the 3D helper ---------- */
 let buddy = null, stageT;
 const isNight = () => { const n = new Date(), u = sunTimes(n); return C.phaseOf(n, u.r, u.s) === 'night'; };
-const talk = h('section', { id: 'talk', hidden: true, 'aria-label': 'Helper' }), bub = h('button', { id: 'buddy', 'aria-label': 'Open your cat helper', 'aria-expanded': 'false', onclick: () => { if (talk.hidden) { openTalk(); act('wave'); } else closeTalk(); } }, h('canvas', { width: 260, height: 300 }));
+const talk = h('section', { id: 'talk', hidden: true, 'aria-label': 'Claude the cat' }), bub = h('button', { id: 'buddy', 'aria-label': 'Talk to Claude the cat', 'aria-expanded': 'false', onclick: () => { if (talk.hidden) { openTalk(); act('wave'); } else closeTalk(); } }, h('canvas', { width: 260, height: 300 }));
 const say = m => { const p = talk.querySelector('.say'); if (p) p.textContent = m; };
 function closeTalk() { talk.hidden = true; bub.setAttribute('aria-expanded', 'false'); }
 function openTalk() {
   const key = C.keyOf(new Date()), list = C.tasksOn(tasks, key), left = list.filter(t => !C.isDone(t, key)).length;
-  const hello = left ? `You have ${left} thing${left > 1 ? 's' : ''} left today. How can I help?` : list.length ? 'Everything is done today. Nice work.' : 'Nothing planned today. Want to add something?';
+  const hello = 'Hi, I’m Claude. ' + (left ? `You have ${left} thing${left > 1 ? 's' : ''} left today. How can I help?` : list.length ? 'Everything is done today. Nice work.' : 'Nothing planned today. Want to add something?');
   // The box sends only what is typed; "Plan my day" also sends today's tasks and the weather.
   const ask = q => window.open('https://claude.ai/new?q=' + encodeURIComponent(q), '_blank', 'noopener');
   const plan = () => { const now = C.tasksOn(tasks, key).map(t => `- ${t.time ? fmtTime(t.time) + ' ' : ''}${t.title}${C.isDone(t, key) ? ' (done)' : ''}`).join('\n') || '- Nothing yet'; act('think'); ask(`Help me plan my day in a short, realistic schedule. Today is ${fmtDay(key)}. My tasks:\n${now}${weather ? `\nWeather: ${C.weatherOf(weather.current.weather_code)[0]}, ${deg(weather.current.temperature_2m)}${prefs.unit.toUpperCase()}.` : ''}`); };
@@ -301,7 +301,7 @@ function openTalk() {
     else if (c?.tab) { closeTalk(); go(c.tab); }
     else if (c?.task) { tasks.push({ id: newId(), lead: '0', notes: '', done: [], ...c.task }); save('tasks', tasks); redraw(); act('cheer'); say(`Added “${c.task.title}” for ${c.task.date === key ? 'today' : fmtDay(c.task.date)}${c.task.time ? ' at ' + fmtTime(c.task.time) : ''}${c.task.repeat === 'daily' ? ', every day' : ''}.`); }
     else { act('think'); ask(q); say('I’ve opened Claude with your question.'); }
-  } }, h('div', { class: 'askrow' }, h('input', { name: 'q', 'aria-label': 'Ask or tell your helper', placeholder: 'Remind me to call Mum at 5', autocomplete: 'off', enterkeyhint: 'send' }), h('button', { class: 'send', 'aria-label': 'Send' }, icon('right'))),
+  } }, h('div', { class: 'askrow' }, h('input', { name: 'q', 'aria-label': 'Ask or tell Claude', placeholder: 'Remind me to call Mum at 5', autocomplete: 'off', enterkeyhint: 'send' }), h('button', { class: 'send', 'aria-label': 'Send' }, icon('right'))),
     h('div', { class: 'chips' }, chip('Plan my day', plan), chip('Dance', () => act('dance')), chip('Jump', () => act('jump')), chip('Spin', () => act('spin')), chip('Sleep', () => act('sleep'))),
     h('p', { class: 'small soft' }, 'I add tasks myself. Other questions open Claude, and “Plan my day” shares today’s tasks with it.'));
   talk.replaceChildren(h('div', { class: 'talkhead' }, h('p', { class: 'say', role: 'status' }, hello), h('button', { class: 'link', type: 'button', onclick: closeTalk }, 'Close')), form); talk.hidden = false; bub.setAttribute('aria-expanded', 'true');
@@ -313,10 +313,10 @@ function act(m) {
 }
 function praise() { const k = C.keyOf(new Date()); act(C.tasksOn(tasks, k).every(t => C.isDone(t, k)) ? 'dance' : 'cheer'); }
 function placeBuddy() { bub.hidden = !look.buddy || (tab !== 'today' && tab !== 'calendar'); bub.classList.toggle('up', tab === 'calendar'); document.body.classList.toggle('has-buddy', !bub.hidden); closeTalk(); buddy?.run(); }
-function dressBuddy() { buddy?.set({ wear: look.buddyWear, night: isNight() }); if (bub.hidden === !!look.buddy) placeBuddy(); }
+function dressBuddy() { buddy?.set({ night: isNight() }); if (bub.hidden === !!look.buddy) placeBuddy(); }
 async function startBuddy() {
   document.body.append(talk, bub); placeBuddy(); const plain = () => { buddy = null; bub.classList.remove('stage'); bub.classList.add('plain'); bub.replaceChildren(icon('chat')); };
-  try { const { createAvatar } = await import('./avatar.js'); buddy = createAvatar(bub.firstChild, { onlost: plain }); dressBuddy(); if (!bub.hidden) buddy.play('wave'); } catch { plain(); }
+  try { const { createAvatar } = await import('./cat/cat.js'); buddy = createAvatar(bub.firstChild, { onlost: plain }); dressBuddy(); if (!bub.hidden) buddy.play('wave'); } catch { plain(); }
 }
 addEventListener('keydown', e => { if (e.key === 'Escape' && !talk.hidden) { closeTalk(); bub.focus(); } });
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => dressBuddy());

@@ -1,5 +1,5 @@
 // The app's appearance in one place. Change LOOK to restyle the app.
-export const LOOK = { accent: '#2f82a7', ground: 'warm', mode: 'dark', sky: 'natural', font: 'System', clock: 300, size: 90, radius: 6, order: ['tasks', 'apps', 'quote', 'history', 'week', 'news'], hidden: [], buddy: true, buddyWear: 'none' };
+export const LOOK = { accent: '#2f82a7', ground: 'warm', mode: 'dark', sky: 'natural', font: 'System', clock: 300, size: 90, radius: 6, order: ['tasks', 'apps', 'quote', 'history', 'week', 'news'], hidden: [], buddy: true };
 export const FONTS = { Archivo: 'Archivo, system-ui, sans-serif', System: 'system-ui, -apple-system, sans-serif', Nunito: 'Nunito, system-ui, sans-serif', 'Space Grotesk': '"Space Grotesk", system-ui, sans-serif', Newsreader: 'Newsreader, Georgia, serif' };
 export const GROUNDS = { cool: ['#eef1f4', '#0e151d'], white: ['#ffffff', '#000000'], warm: ['#f3f0ea', '#171411'], tint: null };
 

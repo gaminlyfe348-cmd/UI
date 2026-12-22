@@ -46,3 +46,8 @@ test('UK feeds', async () => {
   assert.deepEqual(items(x('<item><title><![CDATA[Tea & cake]]></title><description>Rain &amp;amp; wind</description><link>https://www.bbc.co.uk/news/1?at_medium=RSS&amp;x=1</link></item>'), 'bbc.co.uk'), [{ title: 'Tea & cake', text: 'Rain &amp; wind', url: 'https://www.bbc.co.uk/news/1' }]);
   assert.deepEqual(items(x('<item><title>x</title><link>https://evilbbc.co.uk/</link></item><item><title>y</title><link>javascript:alert(1)</link></item>'), 'bbc.co.uk'), []); assert.throws(() => items('<html>', 'bbc.co.uk'));
 });
+test('the cat is unchanged, and depends on nothing in the design', async () => {
+  const { readFileSync } = await import('node:fs'), { fingerprint } = await import('./tools/lock-cat.mjs');
+  assert.equal(fingerprint(), readFileSync(new URL('./cat/cat.lock', import.meta.url), 'utf8'), 'The cat is locked. Undo changes in cat/, or see cat/README.md.');
+  assert.deepEqual([...readFileSync(new URL('./cat/cat.js', import.meta.url), 'utf8').matchAll(/^import .* from '(.*)'/gm)].map(m => m[1]), ['./three.js']);
+});

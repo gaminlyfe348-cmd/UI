@@ -14,7 +14,7 @@ A phone Home Screen app: daily tasks and reminders, calendar, weather, time of d
 - Your approximate location (about 1 km) goes to Open-Meteo for the forecast, which uses the Met Office model. It starts on London until you choose a place.
 - News is from BBC News and warnings are from the Met Office. `.github/workflows/uk.yml` collects both every 30 minutes onto the `data` branch.
 - Questions typed to the 3D cat open claude.ai with your own account. "Plan my day" also sends today's tasks.
-- Change the look in `look.js`.
+- Change the look in `look.js`. The cat lives in `cat/` and is locked, so design changes never alter it.
 
 ## Develop
 `npm start` serves it on port 8080; `npm test` runs the tests.

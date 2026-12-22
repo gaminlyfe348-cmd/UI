@@ -1,5 +1,5 @@
-// The 3D helper: a small original cat built from simple shapes, posed in code.
-import * as T from './vendor/three.js';
+// Claude, the black and white cat. LOCKED: this folder stands alone and design changes must not touch it. See README.md here.
+import * as T from './three.js';
 
 export const MOVES = { wave: 2.2, dance: 8, jump: 1.8, spin: 1.8, cheer: 2.6, think: 3, sleep: 6 };
 const REST = { x: 0, y: 0, ry: 0, rx: 0, rz: 0, sq: 1, la: .32, ra: .32, lf: 0, rf: 0, ll: 0, rl: 0, eye: 1, open: 0 };
