@@ -10,6 +10,8 @@ const { sin, cos, PI, abs, max, min } = Math;
 // Pose: place and turn of the whole cat; sit and low (lying) from 0 to 1; hx, hy, hz turn the head;
 // f, k: how far each leg swings forward and how much it bends, in the order front left, front right, back left, back right.
 const REST = { x: 0, y: 0, ry: .62, rz: 0, puff: 1, sit: 0, low: 0, hx: 0, hy: 0, hz: 0, open: 0, bob: 0, sway: 0, f0: 0, f1: 0, f2: 0, f3: 0, k0: 0, k1: 0, k2: 0, k3: 0 };
+const STEP = new Set(['f0', 'f1', 'f2', 'f3', 'k0', 'k1', 'k2', 'k3', 'bob', 'sway']); // parts of the pose that must follow the feet
+const CALM = { idle: .03, sleep: .045, think: .03 }; // seconds between pictures: slow moves need fewer, and none need more than 60 a second
 const breathe = t => 1 + sin(t * 1.8) * .012;
 
 let heading = 0, pace = 2.7; // direction of travel: 0 faces the viewer, positive turns right; pace is his speed, so the steps match it
@@ -56,6 +58,22 @@ function unpack() {
 }
 let grown; // unpacked once, then shared
 
+// Joins the still parts of a group that share a material, so the phone draws them in one go. Parts in keep are left to move.
+function fuse(group, keep = []) {
+  group.updateMatrixWorld(true); const back = group.matrixWorld.clone().invert(), sets = new Map(), old = [];
+  (function visit(o) { if (keep.includes(o)) return; if (o.isMesh) { old.push(o); sets.set(o.material, [...(sets.get(o.material) || []), o]); } o.children.forEach(visit); })(group);
+  old.forEach(o => o.parent.remove(o));
+  for (const [m, parts] of sets) {
+    const all = { position: [], normal: [], ...(m.vertexColors && { color: [] }) }, index = []; let base = 0;
+    for (const o of parts) {
+      const g = o.geometry.clone().applyMatrix4(o.matrixWorld.clone().premultiply(back)), n = g.attributes.position.count;
+      for (const k in all) { const a = g.attributes[k].array; for (let i = 0; i < a.length; i++) all[k].push(a[i]); }
+      for (let i = 0; i < g.index.count; i++) index.push(g.index.array[i] + base); base += n; g.dispose();
+    }
+    const g = new T.BufferGeometry(); for (const k in all) g.setAttribute(k, new T.BufferAttribute(new Float32Array(all[k]), 3)); g.setIndex(index); group.add(new T.Mesh(g, m));
+  }
+}
+
 export function createAvatar(canvas, opts = {}) {
   const R = new T.WebGLRenderer({ canvas, alpha: true, antialias: true, powerPreference: 'low-power' });
   R.setPixelRatio(min(devicePixelRatio || 1, 2)); R.setSize(260, 300, false);
@@ -76,7 +94,7 @@ float hair(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3. - 2. * f);
   const fur = furry();
   const pale = std('#f7f2ea', .85), dark = std('#120d0a', .18), rimEye = std('#2b1f18', .6), shine = std('#ffffff', .4), pink = std('#c97f76', .5), inner = std('#c99f90', .85), amber = std('#c9982c', .2), lens = std('#050506', .1), frame = std('#0b0b0d', .35);
   const mesh = (g, m, x = 0, y = 0, z = 0, sx = 1, sy = 1, sz = 1) => { const o = new T.Mesh(g, m); o.position.set(x, y, z); o.scale.set(sx, sy, sz); return o; };
-  const ball = new T.SphereGeometry(1, 40, 28), who = new T.Group(); scene.add(who);
+  const ball = new T.SphereGeometry(1, 24, 16), who = new T.Group(); scene.add(who);
   const at = (g, x, y, z) => { g.position.set(x, y, z); return g; }, plain = (x, y, z) => [x, y, z], sphere = (a = 60, b = 44) => new T.SphereGeometry(1, a, b);
 
   // Bones sit straight under the cat, so each pose sets them in his own space
@@ -89,11 +107,11 @@ float hair(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3. - 2. * f);
   const skull = new T.Group(); skull.scale.setScalar(.84); head.add(skull);
   // Ears: broad, with rounded tips
   const earShape = h => (x, y, z) => { const t = min(.999, (y + h / 2) / h), k = Math.pow(1 - t * t, .72) / (1 - t); return [x * k, y, z * k]; };
-  const innerGeo = paint(new T.ConeGeometry(.25, .74, 32, 14), earShape(.74), () => FUR.cream);
-  const earGeo = paint(new T.ConeGeometry(.34, .95, 40, 16), earShape(.95), earFur);
+  const innerGeo = paint(new T.ConeGeometry(.25, .74, 20, 10), earShape(.74), () => FUR.cream);
+  const earGeo = paint(new T.ConeGeometry(.34, .95, 28, 12), earShape(.95), earFur);
   const ears = [-1, 1].map(s => { const g = at(new T.Group(), s * .64, .52, -.02); g.rotation.set(-.04, s * .3, -s * .38); g.scale.setScalar(1); g.add(mesh(earGeo, fur, 0, .3, 0, 1, 1, .42), mesh(innerGeo, inner, 0, .24, .1, 1, 1, .32)); skull.add(g); return g; });
   // Black shades: rounded lenses in a frame, a bridge, arms back to the ears and a glint
-  const soft = v => Math.sign(v) * Math.pow(abs(v), .5), lensGeo = sphere(48, 32); { const P = lensGeo.attributes.position; for (let i = 0; i < P.count; i++) { const y = soft(P.getY(i)); P.setXYZ(i, soft(P.getX(i)) * (1 + y * .1), y, P.getZ(i)); } lensGeo.computeVertexNormals(); }
+  const soft = v => Math.sign(v) * Math.pow(abs(v), .5), lensGeo = sphere(32, 22); { const P = lensGeo.attributes.position; for (let i = 0; i < P.count; i++) { const y = soft(P.getY(i)); P.setXYZ(i, soft(P.getX(i)) * (1 + y * .1), y, P.getZ(i)); } lensGeo.computeVertexNormals(); }
   const shades = at(new T.Group(), 0, .08, 0); skull.add(shades);
   for (const s of [-1, 1]) {
     const g = at(new T.Group(), s * .42, 0, .87); g.rotation.set(-.06, s * .34, -s * .05); g.add(mesh(lensGeo, frame, 0, 0, 0, .37, .25, .06), mesh(lensGeo, lens, 0, -.012, .03, .315, .2, .055));
@@ -110,6 +128,7 @@ float hair(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3. - 2. * f);
   for (const s of [-1, 1]) for (const k of [-1, 0, 1]) { const w = mesh(new T.CylinderGeometry(.008, .004, .8, 6), shine, s * .62, -.29 + k * .055, .86); w.rotation.set(0, s * .5, PI / 2 + s * k * .16); face.add(w); }
   const smile = new T.Group(); for (const s of [-1, 1]) { const m = mesh(new T.TorusGeometry(.075, .012, 8, 18, PI), rimEye, s * .075, -.345, .975); m.rotation.z = PI; m.rotation.x = .1; smile.add(m); } smile.add(mesh(new T.CylinderGeometry(.011, .011, .1, 8), rimEye, 0, -.285, .965));
   const laugh = mesh(ball, dark, 0, -.42, .915, .1, .09, .07); face.add(smile, laugh);
+  fuse(smile); ears.forEach(g => fuse(g)); fuse(skull, [...ears, smile, laugh]);
   const shade = mesh(new T.CircleGeometry(1, 40), new T.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: .16 }), 0, FLOOR, 0); shade.rotation.x = -PI / 2; const ground = new T.Group(); ground.add(shade); scene.add(ground);
 
   // Angles are measured in the side view: 0 points down, positive points forward
@@ -140,14 +159,14 @@ float hair(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3. - 2. * f);
   }
 
   const calm = matchMedia('(prefers-reduced-motion: reduce)'), cur = { ...REST };
-  let move = 'idle', began = 0, last = 0, raf = 0, dead = false;
+  let move = 'idle', began = 0, last = 0, raf = 0, dead = false, gone = 0;
   const set = () => draw(performance.now()), turn = () => { cur.ry %= PI * 2; if (cur.ry > PI) cur.ry -= PI * 2; if (cur.ry < -PI) cur.ry += PI * 2; };
   function draw(ms) {
     const t = ms / 1000; if (move !== 'idle' && t - began > MOVES[move]) { move = 'idle'; began = t; turn(); }
-    const want = { ...REST, ...(calm.matches ? (move === 'idle' ? {} : POSE[move](.35)) : POSE[move](t - began)) }, k = calm.matches ? 1 : min(1, (t - last) * 12); last = t;
+    const want = { ...REST, ...(calm.matches ? (move === 'idle' ? {} : POSE[move](.35)) : POSE[move](t - began)) }, k = calm.matches ? 1 : 1 - Math.exp(-13.4 * max(0, t - last)); last = t; // the same glide at any frame rate
     if (move === 'walk') { while (want.ry - cur.ry > PI) cur.ry += PI * 2; while (want.ry - cur.ry < -PI) cur.ry -= PI * 2; } // turn the short way round
     const firm = move === 'walk' ? max(k, step(.1, .6, t - began)) : k; // once he is walking, the paws follow the step exactly
-    for (const p in cur) cur[p] += (want[p] - cur[p]) * (/^[fk]\d|bob|sway/.test(p) ? firm : k);
+    for (const p in cur) cur[p] += (want[p] - cur[p]) * (STEP.has(p) ? firm : k);
     const tt = calm.matches ? 0 : t, up = max(0, cur.sit);
     who.position.set(cur.x, cur.y, 0); who.rotation.set(0, cur.ry, cur.rz); pose();
     tail.rotation.z = sin(tt * (move === 'sleep' ? 1 : /idle|think|talk/.test(move) ? 3 : 7)) * .3;
@@ -155,10 +174,13 @@ float hair(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3. - 2. * f);
     laugh.visible = (move === 'talk' ? want.open : cur.open) > .5; smile.visible = !laugh.visible;
     const s = 1 - cur.y * .3; ground.rotation.y = cur.ry; ground.position.x = cur.x; shade.scale.set(s * 1.05, s * (1.75 - up * .45), 1); shade.position.z = -up * .15; R.render(scene, cam);
   }
-  function loop(ms) { raf = 0; if (dead || document.hidden || !canvas.isConnected || canvas.closest('[hidden]')) return; if (move !== 'idle' || ms / 1000 - last > .03) draw(ms); if (!calm.matches || move !== 'idle') raf = requestAnimationFrame(loop); }
+  function loop(ms) { raf = 0; if (dead || document.hidden || !canvas.isConnected || canvas.closest('[hidden]')) return; if (ms / 1000 - last > (ms / 1000 - began < .7 ? .012 : CALM[move] || .012)) draw(ms); if (!calm.matches || move !== 'idle') raf = requestAnimationFrame(loop); }
   const run = () => { if (!raf && !dead) { last = performance.now() / 1000; raf = requestAnimationFrame(loop); } };
-  document.addEventListener('visibilitychange', run);
-  canvas.addEventListener('webglcontextlost', () => { dead = true; opts.onlost?.(); });
+  document.addEventListener('visibilitychange', () => run());
+  // Phones drop 3D pictures to save memory, mostly in the background. Wait for the picture to come back, and give up only if it doesn't while he is on screen.
+  const giveUp = () => { if (!dead) return; if (document.hidden) { gone = setTimeout(giveUp, 4000); return; } opts.onlost?.(); };
+  canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); dead = true; clearTimeout(gone); gone = setTimeout(giveUp, 4000); });
+  canvas.addEventListener('webglcontextrestored', () => { clearTimeout(gone); dead = false; run(); });
   set(); run();
   return { set, run, rest() { if (move === 'walk' || move === 'talk') { move = 'idle'; began = performance.now() / 1000; run(); } }, walk(a, v = 2.7) { heading = a; pace = v; move = 'walk'; began = performance.now() / 1000; run(); }, play(m) { if (!MOVES[m]) return 0; move = m; began = performance.now() / 1000; turn(); run(); return MOVES[m] * 1000; }, get move() { return move; } };
 }

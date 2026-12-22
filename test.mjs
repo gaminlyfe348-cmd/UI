@@ -77,3 +77,18 @@ test('Cattings answers in sentences', async () => {
   assert.match(await a('who was Ada Lovelace?'), /W:who was ada lovelace/); assert.match(await a('why is the sky blue'), /W:/); assert.equal((await reply('should I quit my job', ctx)).ask, 'should I quit my job'); assert.match(await a('what is 12 x 7?'), /84/);
   assert.equal(sum('what is (2+3)*4/5'), 4); assert.equal(sum('1/0'), null); assert.equal(sum('hello 5'), null); assert.equal(sum('what happened in 1990-1995'), null);
 });
+test('the cat stays light enough for a phone', async () => {
+  const { POINTS, CORNERS } = await import('./cat/body.js'); assert(CORNERS / 3 <= 20000 && POINTS <= 12000, `${CORNERS / 3} faces: run npm run lighten-cat`);
+});
+test('Cattings puts safety first, sums in words, and follows on', async () => {
+  const { reply, wordSum, convert, daysUntil } = await import('./brain.js'), now = new Date(2026, 11, 22), w = { desc: 'clear', max: '9°', min: '2°', maxC: 9, rain: 0 };
+  const ctx = { rnd: () => 0, now, time: '10:00', date: 'x', day: [], tomorrow: [{ title: 'Dentist' }], news: [], fact: { year: 1, text: 'F' }, quote: { text: 'Q', by: 'A' }, weather: { place: 'London', now: '7°', feels: '3°', desc: 'overcast', today: w, tomorrow: w }, dict: async () => null, wiki: async q => ({ title: 'T', text: 'W:' + q, url: 'https://en.wikipedia.org/' }) };
+  for (const q of ['I want to die', 'i dont want to be here', 'I feel like hurting myself', 'thinking about suicide']) { const a = await reply(q, ctx); assert.match(a.say, /116 123/, q); assert.equal(a.link, 'tel:116123'); assert.equal(a.move, 'quiet'); }
+  assert.match((await reply('call an ambulance', ctx)).say, /999/);
+  assert.equal(wordSum('what is 15% of 240?').v, 36); assert.equal(wordSum('half of £90').unit, '£'); assert.equal(wordSum('square root of 81').v, 9); assert.equal(wordSum('whats 15% of 80').v, 12); assert.equal(wordSum('what is love'), null);
+  assert.match(convert('convert 10 miles to km'), /16.09 kilometres/); assert.match(convert("what's 70f in celsius"), /21.1°C/); assert.match(convert('how many grams in 2 kg'), /2,000 grams/); assert.equal(convert('5 miles in kg'), null);
+  assert.match(daysUntil('how many days until christmas', now), /^3 days/); assert.match(daysUntil('days until 5 january', now), /^14 days/); assert.equal(daysUntil('days until 31 february', now), null);
+  assert.match((await reply('whats the wether', ctx)).say, /London/); assert.match((await reply('forcast for tommorow', ctx)).say, /Tomorrow in London/);
+  const first = await reply('weather', ctx); assert.match((await reply('what about tomorrow?', { ...ctx, last: first })).say, /Tomorrow in London/);
+  const joke = await reply('tell me a joke', ctx); let n = 0; const again = await reply('another one', { ...ctx, rnd: () => (n++ % 6) / 6, last: joke }); assert.notEqual(again.say, joke.say); assert.equal(again.move, 'cheer');
+});

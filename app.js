@@ -339,23 +339,25 @@ function catContext() {
   const now = new Date(), key = C.keyOf(now), hm = `${C.pad(now.getHours())}:${C.pad(now.getMinutes())}`, live = daily.key === key && daily.events?.length, facts = live ? daily.events : FACTS, D = weather?.daily, i = weather ? Math.max(0, sunTimes(now).i) : 0;
   const tasksFor = k => C.tasksOn(tasks, k).map(t => ({ title: t.title, time: t.time && fmtTime(t.time), done: C.isDone(t, k), late: k === key && t.time && t.time < hm }));
   const dayOf = n => D && D.time[n] && { desc: C.weatherOf(D.weather_code[n])[0].toLowerCase(), max: deg(D.temperature_2m_max[n]), min: deg(D.temperature_2m_min[n]), maxC: D.temperature_2m_max[n], rain: D.precipitation_probability_max[n] || 0 };
-  return { time: fmtTime(hm), date: now.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }), day: tasksFor(key), tomorrow: tasksFor(C.addDays(key, 1)), news: (uk?.news || []).map(n => n.text), fact: facts[Math.floor(Math.random() * facts.length)], quote: QUOTES[Math.floor(Math.random() * QUOTES.length)], dict, wiki,
+  return { now, time: fmtTime(hm), date: now.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }), day: tasksFor(key), tomorrow: tasksFor(C.addDays(key, 1)), news: (uk?.news || []).map(n => n.text), fact: facts[Math.floor(Math.random() * facts.length)], quote: QUOTES[Math.floor(Math.random() * QUOTES.length)], dict, wiki,
     weather: weather && { place: prefs.place.gps ? 'your area' : prefs.place.name.split(',')[0], now: deg(weather.current.temperature_2m), feels: deg(weather.current.apparent_temperature), desc: C.weatherOf(weather.current.weather_code)[0].toLowerCase(), today: dayOf(i), tomorrow: dayOf(i + 1) } };
 }
-let speakN = 0, mouthT;
-function speak(text) { // moves the mouth, and says it aloud unless muted
-  const id = ++speakN, stop = () => { if (id === speakN) { clearTimeout(mouthT); buddy?.rest(); } }; buddy?.play('talk'); clearTimeout(mouthT); mouthT = setTimeout(stop, Math.min(20000, 900 + text.length * 62));
+let speakN = 0, mouthT, gestureT;
+function speak(text, move) { // moves the mouth, and says it aloud unless muted. A wave, cheer or jump comes first; sleep comes after the words.
+  const id = ++speakN, stop = () => { if (id !== speakN) return; speakN++; clearTimeout(mouthT); clearTimeout(gestureT); if (move === 'sleep') act('sleep'); else if (buddy?.move === 'talk') buddy.rest(); };
+  const first = ['wave', 'cheer', 'jump'].includes(move) && buddy ? buddy.play(move) : 0; clearTimeout(gestureT); if (first) gestureT = setTimeout(() => { if (id === speakN) buddy?.play('talk'); }, first); else buddy?.play('talk');
+  clearTimeout(mouthT); mouthT = setTimeout(stop, Math.min(20000, 900 + text.length * 62));
   if (prefs.mute || !('speechSynthesis' in window)) return;
   try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text.replace(/[“”]/g, '')), v = speechSynthesis.getVoices(); u.lang = 'en-GB'; u.voice = v.find(x => /en[-_]GB/i.test(x.lang)) || null; u.pitch = 1.35; u.rate = 1.02; u.onstart = () => { if (id === speakN) { clearTimeout(mouthT); mouthT = setTimeout(stop, 60000); } }; u.onend = u.onerror = stop; speechSynthesis.speak(u); } catch { /* the words are on screen */ }
 }
-const hush = () => { speakN++; clearTimeout(mouthT); try { speechSynthesis.cancel(); } catch { /* no voice here */ } buddy?.rest(); };
+const hush = () => { speakN++; clearTimeout(mouthT); clearTimeout(gestureT); try { speechSynthesis.cancel(); } catch { /* no voice here */ } buddy?.rest(); };
 const askClaude = q => window.open('https://claude.ai/new?q=' + encodeURIComponent(q), '_blank', 'noopener');
 function openTalk() {
   const key = C.keyOf(new Date()), all = C.tasksOn(tasks, key), left = all.filter(t => !C.isDone(t, key)).length;
   const hello = 'Meow, I’m Cattings. ' + (left ? `You have ${left} thing${left > 1 ? 's' : ''} left today.` : all.length ? 'Everything is done today.' : 'Nothing is planned today.') + ' Ask me anything.';
-  const you = h('p', { class: 'you small soft', hidden: true }), line = h('p', { class: 'say', role: 'status' }, hello), more = h('div', { class: 'chips', hidden: true }); let turn = 0;
+  const you = h('p', { class: 'you small soft', hidden: true }), line = h('p', { class: 'say', role: 'status' }, hello), more = h('div', { class: 'chips', hidden: true }); let turn = 0, last = null; // last: his answer before this one, so "another one" makes sense
   const chip = (t, fn) => h('button', { class: 'chip', type: 'button', onclick: fn }, t);
-  const answer = a => { line.textContent = a.say; more.replaceChildren(...[a.link && h('a', { class: 'chip', href: a.link, target: '_blank', rel: 'noopener' }, 'Read more'), a.ask && chip('Ask Claude', () => askClaude(a.ask))].filter(Boolean)); more.hidden = !more.childNodes.length; };
+  const answer = a => { line.textContent = a.say; more.replaceChildren(...[a.link && h('a', { class: 'chip', href: a.link, ...(!a.link.startsWith('tel:') && { target: '_blank', rel: 'noopener' }) }, a.linkText || 'Read more'), a.ask && chip('Ask Claude', () => askClaude(a.ask))].filter(Boolean)); more.hidden = !more.childNodes.length; };
   async function tell(q) {
     const id = ++turn; you.textContent = `You: ${q}`; you.hidden = false; more.hidden = true;
     try { if (!prefs.mute) speechSynthesis.speak(new SpeechSynthesisUtterance('')); } catch { /* iPhones only allow a voice that starts from a tap */ }
@@ -364,8 +366,8 @@ function openTalk() {
     if (c?.tab) { closeTalk(); return go(c.tab); }
     if (c?.task) { tasks.push({ id: newId(), lead: '0', notes: '', done: [], ...c.task }); save('tasks', tasks); redraw(); const m = `I’ve added “${c.task.title}” for ${c.task.date === key ? 'today' : fmtDay(c.task.date)}${c.task.time ? ' at ' + fmtTime(c.task.time) : ''}${c.task.repeat === 'daily' ? ', every day' : ''}.`; answer({ say: m }); return speak(m); }
     line.textContent = 'Let me think…'; act('think');
-    const a = await reply(q, catContext()); if (id !== turn || talk.hidden) return;
-    answer(a); speak(a.say);
+    const a = await reply(q, { ...catContext(), last }); if (id !== turn || talk.hidden) return;
+    last = a; answer(a); if (a.move === 'quiet') hush(); else speak(a.say, a.move);
   }
   const form = h('form', { class: 'ask', onsubmit: e => { e.preventDefault(); const i = form.elements.q, q = i.value.trim(); if (!q) return; i.value = ''; tell(q); } },
     h('div', { class: 'askrow' }, h('input', { name: 'q', 'aria-label': 'Ask or tell Cattings', placeholder: 'Ask me a question', autocomplete: 'off', enterkeyhint: 'send', maxlength: 300 }), h('button', { class: 'send', 'aria-label': 'Send' }, icon('right'))),
