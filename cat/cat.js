@@ -1,7 +1,7 @@
-// Claude, the black and white cat. LOCKED: this folder stands alone and design changes must not touch it. See README.md here.
+// Cattings, the black and white cat. LOCKED: this folder stands alone and design changes must not touch it. See README.md here.
 import * as T from './three.js';
 
-export const MOVES = { wave: 2.2, dance: 8, jump: 1.8, spin: 1.8, cheer: 2.6, think: 3, sleep: 6, walk: 60 };
+export const MOVES = { wave: 2.2, dance: 8, jump: 1.8, spin: 1.8, cheer: 2.6, think: 3, sleep: 6, walk: 60, talk: 60 };
 const REST = { x: 0, y: 0, ry: 0, rx: 0, rz: 0, sq: 1, la: .32, ra: .32, lf: 0, rf: 0, ll: 0, rl: 0, eye: 1, open: 0 };
 const { sin, cos, PI, abs, max, min } = Math;
 
@@ -20,7 +20,8 @@ const POSE = {
   jump: t => { const p = (t % .9) / .9, h = p < .2 ? 0 : sin((p - .2) / .8 * PI); return { y: h * .75, sq: p < .2 ? 1 - p * .9 : 1 + h * .07, la: .4 + h * 2.1, ra: .4 + h * 2.1, ll: h * .5, rl: h * .5, open: h > .2 ? 1 : 0 }; },
   spin: t => { const p = min(t / 1.5, 1), e = p * p * (3 - 2 * p); return { ry: e * PI * 4, y: sin(p * PI) * .3, la: .4 + sin(p * PI) * 1.3, ra: .4 + sin(p * PI) * 1.3, open: 1 }; },
   cheer: t => ({ y: abs(sin(t * 7)) * .32, la: 2.6 + sin(t * 14) * .2, ra: 2.6 - sin(t * 14) * .2, eye: .15, open: 1 }),
-  walk: t => { const s = sin(t * 9); return { ry: heading, y: abs(cos(t * 9)) * .06, rz: s * .04, ll: s * .6, rl: -s * .6, lf: -s * .5, rf: s * .5, la: .2, ra: .2 }; },
+  walk: t => { const s = sin(t * 9); return { ry: heading, y: abs(cos(t * 9)) * .06, ll: s * .6, rl: -s * .6, lf: -s * .5, rf: s * .5, la: .2, ra: .2 }; },
+  talk: t => ({ y: sin(t * 3) * .025, ry: sin(t * 1.1) * .16, la: .4 + sin(t * 3.1) * .22, ra: .75 + sin(t * 4.3) * .4, rf: .5 + sin(t * 3.7) * .25, open: sin(t * 15) + sin(t * 6.3) * .7 > 0 ? 1 : 0 }),
   think: t => ({ rz: .12, ry: .35, rx: -.06, ra: 2.1, rf: 1.1, la: .15, y: sin(t * 2) * .02 }),
   sleep: t => ({ rz: .16, rx: .16, sq: .95 + sin(t * 1.6) * .025, y: -.06, la: .12, ra: .12, eye: .07 }),
 };
@@ -83,12 +84,12 @@ export function createAvatar(canvas, opts = {}) {
     const blink = move === 'idle' && !calm.matches && t % 4.2 < .13 ? .08 : 1;
     who.position.set(cur.x, cur.y, 0); who.rotation.set(cur.rx, cur.ry, cur.rz); body.scale.set(1 / Math.sqrt(cur.sq), cur.sq, 1 / Math.sqrt(cur.sq));
     arms[0].rotation.set(-cur.lf, 0, -cur.la); arms[1].rotation.set(-cur.rf, 0, cur.ra); legs[0].rotation.x = -cur.ll; legs[1].rotation.x = -cur.rl;
-    const lively = move === 'sleep' ? .35 : move === 'idle' || move === 'think' ? 1 : 2.4, tt = calm.matches ? 0 : t;
+    const lively = move === 'sleep' ? .35 : /idle|think|talk/.test(move) ? 1 : 2.4, tt = calm.matches ? 0 : t;
     tail.forEach((g, n) => { g.rotation.z = (n ? -.1 : -1) + sin(tt * 1.7 * lively - n * .55) * .1; });
     ears.forEach((g, n) => { g.rotation.z = (n ? -.38 : .38) + (tt % 5.3 < .22 && tt % 2 < 1 === !!n ? sin(tt * 40) * .1 : 0); }); head.rotation.z = -cur.rz * .45 + (move === 'idle' ? sin(tt * .8) * .05 : 0);
     // Raised paws come forward and out, so the big head doesn't hide them
     [cur.la, cur.ra].forEach((v, n) => { const up = max(0, min(1, (v - .8) / 1.4)); arms[n].position.set((n ? 1 : -1) * (.56 + up * .3), -.36 + up * .12, up * .8); });
-    for (const e of eyes) e.scale.y = max(.06, cur.eye * blink); laugh.visible = cur.open > .5; smile.visible = !laugh.visible;
+    for (const e of eyes) e.scale.y = max(.06, cur.eye * blink); laugh.visible = (move === 'talk' ? want.open : cur.open) > .5; smile.visible = !laugh.visible;
     if (!calm.matches) { rays.rotation.z = t * .5; W.sun.position.y = 1.9 + sin(t * 2.2) * .05; }
     const s = 1 - cur.y * .35; shade.scale.set(s, s * .7, 1); shade.position.x = cur.x; R.render(scene, cam);
   }
@@ -97,5 +98,5 @@ export function createAvatar(canvas, opts = {}) {
   document.addEventListener('visibilitychange', run);
   canvas.addEventListener('webglcontextlost', () => { dead = true; opts.onlost?.(); });
   set({ wear: 'none', ...opts }); run();
-  return { set, run, rest() { if (move === 'walk') { move = 'idle'; began = performance.now() / 1000; run(); } }, walk(a) { heading = a; move = 'walk'; began = performance.now() / 1000; run(); }, play(m) { if (!MOVES[m]) return 0; move = m; began = performance.now() / 1000; cur.ry %= PI * 2; run(); return MOVES[m] * 1000; }, get move() { return move; } };
+  return { set, run, rest() { if (move === 'walk' || move === 'talk') { move = 'idle'; began = performance.now() / 1000; run(); } }, walk(a) { heading = a; move = 'walk'; began = performance.now() / 1000; run(); }, play(m) { if (!MOVES[m]) return 0; move = m; began = performance.now() / 1000; cur.ry %= PI * 2; run(); return MOVES[m] * 1000; }, get move() { return move; } };
 }

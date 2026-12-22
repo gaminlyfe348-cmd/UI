@@ -54,6 +54,17 @@ test('the cat is unchanged, and depends on nothing in the design', async () => {
 test('the cat rests where it covers nothing people tap', async () => {
   const { pickSpot, overlap } = await import('./roam.js'), home = { left: 290, right: 370, top: 640, bottom: 740 };
   const blocks = [{ left: 0, right: 390, top: 500, bottom: 760 }, { left: 200, right: 390, top: 100, bottom: 480 }]; let clear = 0;
-  for (let i = 0; i < 200; i++) { const s = pickSpot(home, { w: 280, h: 580 }, blocks, { x: 0, y: 0 }); assert(s.x <= 0 && s.x >= -280 && s.y <= 0 && s.y >= -580); if (!s.cost) clear++; }
+  for (let i = 0; i < 200; i++) { const s = pickSpot(home, { w: 280, h: 580 }, blocks, { x: 0, y: 0 }); assert(s.x <= 0 && s.x >= -280 && s.y <= 0 && s.y >= -580 && C); if (!s.cost) clear++; }
   assert(clear > 180, String(clear)); assert.equal(overlap({ left: 0, right: 2, top: 0, bottom: 2 }, { left: 1, right: 3, top: 1, bottom: 3 }), 1);
+});
+test('Cattings answers in sentences', async () => {
+  const { reply, sum } = await import('./brain.js'), { readFileSync, existsSync } = await import('node:fs');
+  const ctx = { rnd: () => 0, time: '10:00', date: 'Tuesday 22 December 2026', day: [{ title: 'Walk', time: '07:30', done: true }, { title: 'Call Mum', time: '17:00' }], tomorrow: [], news: ['One', 'Two'], fact: { year: 1969, text: 'Moon landing' }, quote: { text: 'Q', by: 'A' },
+    weather: { place: 'London', now: '7°', feels: '3°', desc: 'overcast', today: { desc: 'rain', max: '9°', min: '2°', maxC: 9, rain: 80 }, tomorrow: { desc: 'clear', max: '9°', min: '2°', maxC: 9, rain: 0 } },
+    dict: async k => { const u = new URL(`./dict/${k}.json`, import.meta.url); return existsSync(u) ? JSON.parse(readFileSync(u, 'utf8')) : null; }, wiki: async q => ({ title: 'T', text: 'W:' + q, url: 'https://en.wikipedia.org/' }) };
+  const a = async q => (await reply(q, ctx)).say;
+  assert.match(await a('Hello Cattings'), /Hello/); assert.match(await a('What do I have left today?'), /1 thing left today: Call Mum at 17:00/); assert.match(await a('do I need an umbrella'), /an 80% chance of rain/); assert.match(await a('what is the weather'), /overcast in London/); assert.match(await a('weather tomorrow?'), /Tomorrow in London looks clear/);
+  assert.match(await a('What does curious mean?'), /Curious is an adjective/); assert.match(await a('what are cats'), /feline/); assert.match(await a('spell necessary'), /N, E, C/); assert.match(await a('another word for happy'), /Instead of happy/); assert.match(await a('use the word curious in a sentence'), /“A curious/);
+  assert.match(await a('who was Ada Lovelace?'), /W:who was ada lovelace/); assert.match(await a('why is the sky blue'), /W:/); assert.equal((await reply('should I quit my job', ctx)).ask, 'should I quit my job'); assert.match(await a('what is 12 x 7?'), /84/);
+  assert.equal(sum('what is (2+3)*4/5'), 4); assert.equal(sum('1/0'), null); assert.equal(sum('hello 5'), null); assert.equal(sum('what happened in 1990-1995'), null);
 });

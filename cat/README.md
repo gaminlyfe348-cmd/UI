@@ -1,4 +1,4 @@
-# Claude the cat (locked)
+# Cattings the cat (locked)
 
 This folder is the finished 3D cat: model, black and white colors, moves and the 3D library it needs. It reads nothing from the rest of the app, so colors, fonts, themes and layout can't change it.
 

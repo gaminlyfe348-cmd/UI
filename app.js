@@ -1,4 +1,5 @@
 import * as C from './core.js';
+import { reply } from './brain.js';
 import { LOOK, applyLook } from './look.js';
 import { QUOTES, FACTS, PRESETS } from './content.js';
 
@@ -214,10 +215,10 @@ function settings() {
     !standalone && sec('Put Ui on your Home Screen', h('p', { class: 'card pad' }, IOS ? 'In Safari, tap Share, then Add to Home Screen.' : 'Open your browser’s menu, then tap Add to Home screen or Install app.')),
     sec('Weather', h('div', { class: 'card' }, row(prefs.place?.name || 'No place chosen', btn('Change', placeSheet)), row('Temperature', btn(prefs.unit === 'f' ? 'Fahrenheit' : 'Celsius', () => { prefs.unit = prefs.unit === 'f' ? 'c' : 'f'; save('prefs', prefs); redraw(); })))),
     sec('Reminders', h('div', { class: 'card' }, row('Notifications while Ui is open', perm === 'granted' ? 'On' : perm === 'default' ? btn('Turn on', askNotify) : h('span', { class: 'soft' }, perm === 'denied' ? 'Blocked' : 'Unavailable'))), h('p', { class: 'small soft', style: 'margin-top:8px' }, 'To be alerted when Ui is closed, open a task and add it to your phone’s calendar.')),
-    look.buddy && sec('Cat', h('div', { class: 'card' }, row('Wander around the screen', btn(prefs.wander === false ? 'Off' : 'On', () => { prefs.wander = prefs.wander === false; save('prefs', prefs); redraw(); })))),
+    look.buddy && sec('Cattings', h('div', { class: 'card' }, row('Wander around the screen', btn(prefs.wander === false ? 'Off' : 'On', () => { prefs.wander = prefs.wander === false; save('prefs', prefs); redraw(); })))),
     sec('App shortcuts', h('div', { class: 'card' }, apps.map((a, i) => row(a.name, i > 0 && btn('Move up', () => { [apps[i - 1], apps[i]] = [apps[i], apps[i - 1]]; save('apps', apps); redraw(); }), btn('Edit', () => appSheet(i)))), row('', btn('Add an app', () => appSheet())))),
     sec('Backup', h('div', { class: 'stack' }, h('p', { class: 'small soft' }, 'Your tasks are stored only on this phone. Save a copy now and then.'), h('button', { class: 'btn alt', onclick: () => share(new File([JSON.stringify({ daybook: 1, tasks, apps }, null, 1)], 'ui-backup.json', { type: 'application/json' })) }, 'Save a backup'), h('button', { class: 'btn alt', onclick: restore }, 'Restore a backup'))),
-    h('p', { class: 'sec small soft' }, 'Questions to the cat open claude.ai with your own account. Forecasts use the Met Office model through Open-Meteo. Weather warnings by the Met Office, news by BBC News, history from Wikipedia.')];
+    h('p', { class: 'sec small soft' }, 'Cattings answers from the WordNet dictionary and Wikipedia. Ask Claude opens claude.ai with your own account. Forecasts use the Met Office model through Open-Meteo. Weather warnings by the Met Office, news by BBC News, history from Wikipedia.')];
 }
 async function askNotify() { const p = await Notification.requestPermission(); toast(p === 'granted' ? 'Notifications are on' : 'Notifications are off'); redraw(); }
 const REPEATS = [['none', 'Never'], ['daily', 'Every day'], ['weekdays', 'Weekdays'], ['weekly', 'Every week'], ['monthly', 'Every month'], ['yearly', 'Every year']];
@@ -287,25 +288,52 @@ function placeSheet() {
 /* ---------- the 3D helper ---------- */
 let buddy = null, roam = null, stageT;
 const isNight = () => { const n = new Date(), u = sunTimes(n); return C.phaseOf(n, u.r, u.s) === 'night'; };
-const talk = h('section', { id: 'talk', hidden: true, 'aria-label': 'Claude the cat' }), bub = h('button', { id: 'buddy', 'aria-label': 'Talk to Claude the cat', 'aria-expanded': 'false', onclick: () => { if (talk.hidden) { openTalk(); act('wave'); } else closeTalk(); } }, h('canvas', { width: 260, height: 300 }));
-const say = m => { const p = talk.querySelector('.say'); if (p) p.textContent = m; };
-function closeTalk() { talk.hidden = true; bub.setAttribute('aria-expanded', 'false'); }
+const talk = h('section', { id: 'talk', hidden: true, 'aria-label': 'Cattings' }), bub = h('button', { id: 'buddy', 'aria-label': 'Talk to Cattings', 'aria-expanded': 'false', onclick: () => { if (talk.hidden) { openTalk(); act('wave'); } else closeTalk(); } }, h('canvas', { width: 260, height: 300 }));
+function closeTalk() { if (!talk.hidden) hush(); talk.hidden = true; bub.setAttribute('aria-expanded', 'false'); }
+const shards = {};
+const dict = k => shards[k] ??= fetch(`dict/${k}.json`).then(r => r.ok ? r.json() : null).catch(() => { delete shards[k]; return null; });
+async function wiki(q) {
+  const u = new URLSearchParams({ action: 'query', generator: 'search', gsrsearch: q, gsrlimit: 1, prop: 'extracts|info', inprop: 'url', exintro: 1, explaintext: 1, exsentences: 2, format: 'json', formatversion: 2, origin: '*' });
+  const p = (await getJSON('https://en.wikipedia.org/w/api.php?' + u, 1)).query?.pages?.[0]; return p?.extract ? { title: p.title, text: p.extract.replace(/\s*\([^()]*\)/g, '').replace(/\s+/g, ' ').trim(), url: p.fullurl } : null;
+}
+function catContext() {
+  const now = new Date(), key = C.keyOf(now), hm = `${C.pad(now.getHours())}:${C.pad(now.getMinutes())}`, live = daily.key === key && daily.events?.length, facts = live ? daily.events : FACTS, D = weather?.daily, i = weather ? Math.max(0, sunTimes(now).i) : 0;
+  const tasksFor = k => C.tasksOn(tasks, k).map(t => ({ title: t.title, time: t.time && fmtTime(t.time), done: C.isDone(t, k), late: k === key && t.time && t.time < hm }));
+  const dayOf = n => D && D.time[n] && { desc: C.weatherOf(D.weather_code[n])[0].toLowerCase(), max: deg(D.temperature_2m_max[n]), min: deg(D.temperature_2m_min[n]), maxC: D.temperature_2m_max[n], rain: D.precipitation_probability_max[n] || 0 };
+  return { time: fmtTime(hm), date: now.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }), day: tasksFor(key), tomorrow: tasksFor(C.addDays(key, 1)), news: (uk?.news || []).map(n => n.text), fact: facts[Math.floor(Math.random() * facts.length)], quote: QUOTES[Math.floor(Math.random() * QUOTES.length)], dict, wiki,
+    weather: weather && { place: prefs.place.gps ? 'your area' : prefs.place.name.split(',')[0], now: deg(weather.current.temperature_2m), feels: deg(weather.current.apparent_temperature), desc: C.weatherOf(weather.current.weather_code)[0].toLowerCase(), today: dayOf(i), tomorrow: dayOf(i + 1) } };
+}
+let speakN = 0, mouthT;
+function speak(text) { // moves the mouth, and says it aloud unless muted
+  const id = ++speakN, stop = () => { if (id === speakN) { clearTimeout(mouthT); buddy?.rest(); } }; buddy?.play('talk'); clearTimeout(mouthT); mouthT = setTimeout(stop, Math.min(20000, 900 + text.length * 62));
+  if (prefs.mute || !('speechSynthesis' in window)) return;
+  try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text.replace(/[“”]/g, '')), v = speechSynthesis.getVoices(); u.lang = 'en-GB'; u.voice = v.find(x => /en[-_]GB/i.test(x.lang)) || null; u.pitch = 1.35; u.rate = 1.02; u.onstart = () => { if (id === speakN) { clearTimeout(mouthT); mouthT = setTimeout(stop, 60000); } }; u.onend = u.onerror = stop; speechSynthesis.speak(u); } catch { /* the words are on screen */ }
+}
+const hush = () => { speakN++; clearTimeout(mouthT); try { speechSynthesis.cancel(); } catch { /* no voice here */ } buddy?.rest(); };
+const askClaude = q => window.open('https://claude.ai/new?q=' + encodeURIComponent(q), '_blank', 'noopener');
 function openTalk() {
-  const key = C.keyOf(new Date()), list = C.tasksOn(tasks, key), left = list.filter(t => !C.isDone(t, key)).length;
-  const hello = 'Hi, I’m Claude. ' + (left ? `You have ${left} thing${left > 1 ? 's' : ''} left today. How can I help?` : list.length ? 'Everything is done today. Nice work.' : 'Nothing planned today. Want to add something?');
-  // The box sends only what is typed; "Plan my day" also sends today's tasks and the weather.
-  const ask = q => window.open('https://claude.ai/new?q=' + encodeURIComponent(q), '_blank', 'noopener');
-  const plan = () => { const now = C.tasksOn(tasks, key).map(t => `- ${t.time ? fmtTime(t.time) + ' ' : ''}${t.title}${C.isDone(t, key) ? ' (done)' : ''}`).join('\n') || '- Nothing yet'; act('think'); ask(`Help me plan my day in a short, realistic schedule. Today is ${fmtDay(key)}. My tasks:\n${now}${weather ? `\nWeather: ${C.weatherOf(weather.current.weather_code)[0]}, ${deg(weather.current.temperature_2m)}${prefs.unit.toUpperCase()}.` : ''}`); };
-  const chip = (t, fn) => h('button', { class: 'chip', type: 'button', onclick: fn }, t), form = h('form', { class: 'ask', onsubmit: e => {
-    e.preventDefault(); const i = form.elements.q, q = i.value.trim(); if (!q) return; i.value = ''; const c = C.parseCommand(q);
-    if (c?.move) { act(c.move); say(c.move === 'sleep' ? 'Goodnight…' : 'Meow! Here goes.'); }
-    else if (c?.tab) { closeTalk(); go(c.tab); }
-    else if (c?.task) { tasks.push({ id: newId(), lead: '0', notes: '', done: [], ...c.task }); save('tasks', tasks); redraw(); act('cheer'); say(`Added “${c.task.title}” for ${c.task.date === key ? 'today' : fmtDay(c.task.date)}${c.task.time ? ' at ' + fmtTime(c.task.time) : ''}${c.task.repeat === 'daily' ? ', every day' : ''}.`); }
-    else { act('think'); ask(q); say('I’ve opened Claude with your question.'); }
-  } }, h('div', { class: 'askrow' }, h('input', { name: 'q', 'aria-label': 'Ask or tell Claude', placeholder: 'Remind me to call Mum at 5', autocomplete: 'off', enterkeyhint: 'send' }), h('button', { class: 'send', 'aria-label': 'Send' }, icon('right'))),
-    h('div', { class: 'chips' }, chip('Plan my day', plan), chip('Dance', () => act('dance')), chip('Jump', () => act('jump')), chip('Spin', () => act('spin')), chip('Sleep', () => act('sleep'))),
-    h('p', { class: 'small soft' }, 'I add tasks myself. Other questions open Claude, and “Plan my day” shares today’s tasks with it.'));
-  talk.replaceChildren(h('div', { class: 'talkhead' }, h('p', { class: 'say', role: 'status' }, hello), h('button', { class: 'link', type: 'button', onclick: closeTalk }, 'Close')), form); talk.hidden = false; bub.setAttribute('aria-expanded', 'true'); roam?.home();
+  const key = C.keyOf(new Date()), all = C.tasksOn(tasks, key), left = all.filter(t => !C.isDone(t, key)).length;
+  const hello = 'Meow, I’m Cattings. ' + (left ? `You have ${left} thing${left > 1 ? 's' : ''} left today.` : all.length ? 'Everything is done today.' : 'Nothing is planned today.') + ' Ask me anything.';
+  const you = h('p', { class: 'you small soft', hidden: true }), line = h('p', { class: 'say', role: 'status' }, hello), more = h('div', { class: 'chips', hidden: true }); let turn = 0;
+  const chip = (t, fn) => h('button', { class: 'chip', type: 'button', onclick: fn }, t);
+  const answer = a => { line.textContent = a.say; more.replaceChildren(...[a.link && h('a', { class: 'chip', href: a.link, target: '_blank', rel: 'noopener' }, 'Read more'), a.ask && chip('Ask Claude', () => askClaude(a.ask))].filter(Boolean)); more.hidden = !more.childNodes.length; };
+  async function tell(q) {
+    const id = ++turn; you.textContent = `You: ${q}`; you.hidden = false; more.hidden = true;
+    try { if (!prefs.mute) speechSynthesis.speak(new SpeechSynthesisUtterance('')); } catch { /* iPhones only allow a voice that starts from a tap */ }
+    const c = C.parseCommand(q);
+    if (c?.move) { answer({ say: c.move === 'sleep' ? 'Goodnight…' : 'Watch this!' }); return act(c.move); }
+    if (c?.tab) { closeTalk(); return go(c.tab); }
+    if (c?.task) { tasks.push({ id: newId(), lead: '0', notes: '', done: [], ...c.task }); save('tasks', tasks); redraw(); const m = `I’ve added “${c.task.title}” for ${c.task.date === key ? 'today' : fmtDay(c.task.date)}${c.task.time ? ' at ' + fmtTime(c.task.time) : ''}${c.task.repeat === 'daily' ? ', every day' : ''}.`; answer({ say: m }); return speak(m); }
+    line.textContent = 'Let me think…'; act('think');
+    const a = await reply(q, catContext()); if (id !== turn || talk.hidden) return;
+    answer(a); speak(a.say);
+  }
+  const form = h('form', { class: 'ask', onsubmit: e => { e.preventDefault(); const i = form.elements.q, q = i.value.trim(); if (!q) return; i.value = ''; tell(q); } },
+    h('div', { class: 'askrow' }, h('input', { name: 'q', 'aria-label': 'Ask or tell Cattings', placeholder: 'Ask me a question', autocomplete: 'off', enterkeyhint: 'send', maxlength: 300 }), h('button', { class: 'send', 'aria-label': 'Send' }, icon('right'))),
+    h('div', { class: 'chips' }, chip('My day', () => tell('What are my tasks today?')), chip('Weather', () => tell('What’s the weather?')), chip('News', () => tell('What’s the news?')), chip('Joke', () => tell('Tell me a joke')), chip('Dance', () => act('dance'))),
+    h('p', { class: 'small soft' }, 'General questions are looked up on Wikipedia.'));
+  const mute = h('button', { class: 'link', type: 'button', onclick: () => { prefs.mute = !prefs.mute; save('prefs', prefs); mute.textContent = prefs.mute ? 'Voice off' : 'Voice on'; if (prefs.mute) hush(); } }, prefs.mute ? 'Voice off' : 'Voice on');
+  talk.replaceChildren(h('div', { class: 'talkhead' }, h('b', {}, 'Cattings'), h('span', {}, mute, h('button', { class: 'link', type: 'button', onclick: closeTalk }, 'Close'))), h('div', { class: 'said' }, you, line, more), form); talk.hidden = false; bub.setAttribute('aria-expanded', 'true'); roam?.home();
 }
 function act(m) {
   if (!buddy || bub.hidden) return; roam?.halt(); const ms = buddy.play(m); roam?.busy(ms); clearTimeout(stageT);
@@ -351,7 +379,7 @@ addEventListener('buddy', e => act(e.detail));
 if (location.hash === '#calendar' || location.hash === '#compass') tab = location.hash.slice(1);
 redraw(); tick(); setInterval(tick, 1000); refreshDaily(); refreshWeather(true);
 if (location.hash === '#new') taskSheet();
-startBuddy();
+startBuddy().then(() => { if (location.hash === '#cattings') openTalk(); });
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { minute = -1; tick(); refreshDaily(); } });
 addEventListener('online', () => { refreshWeather(true); refreshDaily(); });
 navigator.storage?.persist?.();

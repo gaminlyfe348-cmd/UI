@@ -1,11 +1,11 @@
 # Saved looks
 
-`1-original` is a complete copy of the first version. Later looks are saved as settings for `look.js`.
+Each folder here is a complete copy of the app as it looked at one point. `2-my-design` is the UI saved on 22 December 2026, before work on Cattings.
 
 | Folder | What it is | Preview |
 | --- | --- | --- |
 | `1-original` | First version: sky header that follows the time of day, blue accent, light and dark modes | https://gaminlyfe348-cmd.github.io/UI/uis/1-original/ |
-| `2-my-design` | Dark, warm background, blue accent, phone font, tight corners, black and white 3D cat | The live app |
+| `2-my-design` | Dark, warm background, blue accent, phone font, tight corners, black and white 3D cat | https://gaminlyfe348-cmd.github.io/UI/uis/2-my-design/ |
 
 Previews share saved tasks with the main app, because they are on the same site. Add the main app to the Home Screen, not a preview.
 

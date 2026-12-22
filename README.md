@@ -13,7 +13,7 @@ A phone Home Screen app: daily tasks and reminders, calendar, weather, time of d
 - Shortcuts open other apps; they can't read your email or texts.
 - Your approximate location (about 1 km) goes to Open-Meteo for the forecast, which uses the Met Office model. It starts on London until you choose a place.
 - News is from BBC News and warnings are from the Met Office. `.github/workflows/uk.yml` collects both every 30 minutes onto the `data` branch.
-- Questions typed to the 3D cat open claude.ai with your own account. "Plan my day" also sends today's tasks.
+- Cattings, the 3D cat, answers from your tasks, the weather, the news, the built-in WordNet dictionary and Wikipedia. It follows rules and isn't an AI. Harder questions can be passed to Claude, which opens claude.ai with your own account.
 - Change the look in `look.js`. The cat lives in `cat/` and is locked, so design changes never alter it.
 
 ## Develop
