@@ -30,6 +30,7 @@ test('posting plan', async () => {
   const P = await import('./posts.js'), all = P.POSTS.flat();
   assert.equal(new Set(P.SCRIPTS).size, 30); assert(P.SCRIPTS.every(u => /^https:\/\/claude\.ai\/artifact\/\w+#[0-9a-f]{8}-[0-9a-f]{4}$/.test(u)));
   assert.equal(P.POSTS.length, 30); assert(P.POSTS.every(d => d.length === 11 && d[0].kind === 'L' && d.slice(1).every(p => p.kind !== 'L')));
+  assert(P.POSTS.every(d => d.filter(p => p.first).length === 3 && !d[0].first));
   assert.equal(new Set(all.map(p => p.id)).size, 330); assert(all.every(p => /^(Long video|Short \d+: [A-Z][a-z ]+)$/.test(p.label) && !p.film));
   assert(/^https:\/\/claude\.ai\/artifact\/\w+$/.test(P.PLAN)); assert((await import('node:fs')).statSync(new URL('./posts.js', import.meta.url)).size < 5000, 'Plan ideas are private. Keep them out of posts.js.');
   assert.equal(P.planDay('2026-12-23', '2026-12-22'), -1); assert.equal(P.planDay('2026-12-23', '2026-12-23'), 0); assert.equal(P.planDay('2026-12-23', '2027-01-21'), 29); assert.equal(P.planDay('2026-12-23', '2027-01-22'), -1);

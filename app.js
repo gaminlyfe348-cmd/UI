@@ -179,7 +179,7 @@ function today() {
   S.tasks = part(() => sec(list.length ? (left ? `${left} to do today` : 'All done today') : 'Today', btn('Add task', () => taskSheet()), taskList(key, 'Nothing planned. Add a task and it will show up here.', C.overdue(tasks, key))), 'tasks');
   const pd = P.planDay(posts.start, key);
   if (pd >= 0) {
-    const all = P.POSTS[pd].map(postOf), next = all.find(p => !p.done);
+    const all = P.POSTS[pd].map(postOf), next = all.find(p => !p.done && (p.first || p.kind === 'L')) || all.find(p => !p.done);
     S.posts = part(() => sec('GTA 6 posts', btn('Open', () => { postDay = pd; go('posts'); }), h('div', { class: 'card pad' }, h('b', {}, `${all.filter(p => p.done).length} of ${all.length} posted today`), h('p', { class: 'small soft' }, next ? 'Next: ' + P.plainLabel(next.label) : 'Everything is posted.'))), 'posts');
   }
   S.apps = part(() => sec('Apps', btn('Edit', () => go('settings')), appGrid()), 'apps');
@@ -236,7 +236,8 @@ function postsTab() {
       h('a', { class: 'btn', href: P.PLAN, target: '_blank', rel: 'noopener noreferrer' }, 'Open the private plan'),
       h('a', { class: 'btn alt', href: P.SCRIPTS[postDay], target: '_blank', rel: 'noopener noreferrer' }, `Open the Day ${postDay + 1} scripts`)),
     h('section', { class: 'sec' }, h('div', { class: 'head' }, h('h2', {}, 'Long video'), h('button', { class: 'link', onclick: startSheet }, 'Start date')), h('div', { class: 'card' }, postRow(list[0]))),
-    h('section', { class: 'sec' }, h('div', { class: 'head' }, h('h2', {}, '10 Shorts')), h('div', { class: 'card' }, list.slice(1).map(postRow))),
+    h('section', { class: 'sec' }, h('div', { class: 'head' }, h('h2', {}, 'Post these 3 Shorts first')), h('div', { class: 'card' }, list.filter(p => p.first).map(postRow))),
+    h('section', { class: 'sec' }, h('div', { class: 'head' }, h('h2', {}, '7 more Shorts')), h('div', { class: 'card' }, list.filter(p => p.kind !== 'L' && !p.first).map(postRow))),
     h('p', { class: 'sec small soft' }, 'Titles and ideas are on your private Claude pages, in the same order. Sign in to Claude to open them.')];
 }
 
